@@ -281,7 +281,8 @@ class MainActivity : AppCompatActivity() {
         output = ""; setStage("Asking Gemini Nano"); testId = "nano"; main.post(tick); drawTry()
         Thread {
             val t0 = SystemClock.elapsedRealtime()
-            val r = Nano.generateBlocking("You are a helpful, concise assistant.", q, 256, 0.6f) { p -> runOnUiThread { output = p; drawTry() } }
+            val r = Nano.generateBlocking("You are a helpful, concise assistant.", q, 256, 0.6f,
+                onPartial = { p -> runOnUiThread { output = p; drawTry() } })
             val ms = SystemClock.elapsedRealtime() - t0
             runOnUiThread { output = r.text ?: "⚠ ${r.message}"; finish("Gemini Nano · ${"%.1f".format(ms / 1000.0)} s") }
         }.start()
