@@ -56,9 +56,9 @@ jobs:
             docs/screenshots/app/*_compare.png
             docs/screenshots/app/*_actual.png
             app/build/outputs/roborazzi/
-      - uses: actions/upload-artifact@v4
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          name: apks-debug
+          name: apk-debug
           path: |
             app/build/outputs/apk/debug/*.apk
-            modules/*/build/outputs/apk/debug/*.apk

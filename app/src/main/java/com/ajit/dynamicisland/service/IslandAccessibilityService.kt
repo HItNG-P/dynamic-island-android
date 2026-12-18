@@ -27,6 +27,7 @@ class IslandAccessibilityService : AccessibilityService() {
     private lateinit var prefs: Prefs
     private var overlay: IslandOverlay? = null
     private var monitor: SystemEventMonitor? = null
+    private var earbuds: com.ajit.dynamicisland.core.earbuds.EarbudsMonitor? = null
     private var scope: CoroutineScope? = null
     private val ignoredPackages = mutableSetOf("com.android.systemui")
 
@@ -34,6 +35,7 @@ class IslandAccessibilityService : AccessibilityService() {
         when (key) {
             Prefs.ISLAND_ON -> applyOnOff()
             Prefs.NOTE -> {}
+            Prefs.EARBUDS -> { earbuds?.refresh(); overlay?.onSettingsChanged() }
             else -> overlay?.onSettingsChanged()
         }
     }
@@ -52,6 +54,9 @@ class IslandAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         running = true
         prefs = Prefs(this)
+        // The service is back: clear any "was turned off by battery saver" notice and keep the watchdog scheduled.
+        com.ajit.dynamicisland.core.AccessibilityGuard.cancelNotification(this)
+        com.ajit.dynamicisland.core.AccessibilityGuard.schedule(this)
         try {
             getSystemService(InputMethodManager::class.java)?.inputMethodList?.forEach { ignoredPackages += it.packageName }
         } catch (_: Exception) {}
@@ -59,8 +64,12 @@ class IslandAccessibilityService : AccessibilityService() {
         if (prefs.islandOn) overlay = IslandOverlay(this, prefs) { performGlobalAction(it) }.also { it.attach() }
         IslandToggleTile.refresh(this)
         monitor = SystemEventMonitor(this, prefs).also { it.start() }
+        // Earbuds (AirPods / Xiaomi / generic Bluetooth audio): battery card + in-call card.
+        earbuds = com.ajit.dynamicisland.core.earbuds.EarbudsMonitor(this, prefs).also { it.start() }
         IslandTools.restore(this)
         com.ajit.dynamicisland.core.modules.ModuleRegistry.start(this)
+        // Cast status card + route list for the Cast tool (system MediaRouter; best effort).
+        com.ajit.dynamicisland.core.cast.CastMonitor.start(this) { overlay?.refresh() }
 
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { s ->
             s.launch { IslandRepository.activities.collect { overlay?.refresh() } }
@@ -84,6 +93,12 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    /** Best effort: if the system/battery saver unbound us while Accessibility is now off, offer one-tap return. */
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        com.ajit.dynamicisland.core.AccessibilityGuard.onServiceStopped(this)
+        return super.onUnbind(intent)
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         overlay?.onSettingsChanged()
@@ -98,9 +113,12 @@ class IslandAccessibilityService : AccessibilityService() {
         running = false
         try { prefs.sp.unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
         scope?.cancel(); scope = null
+        com.ajit.dynamicisland.core.cast.CastMonitor.stop()
         com.ajit.dynamicisland.core.modules.ModuleRegistry.stop()
+        earbuds?.stop(); earbuds = null
         monitor?.stop(); monitor = null
         overlay?.detach(); overlay = null
+        com.ajit.dynamicisland.core.AccessibilityGuard.onServiceStopped(this)
     }
 
     companion object {

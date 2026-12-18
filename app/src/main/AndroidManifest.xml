@@ -6,6 +6,18 @@
     <!-- Optional: lets the Do Not Disturb tool toggle DND (user grants it in Settings; normal permission). -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Earbuds battery (AirPods / Xiaomi / generic): BLE advertisements and GATT Battery Service.
+         neverForLocation: the app never derives location from Bluetooth. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- System Monitor: list apps that used resources (granted by the user in Usage Access settings). -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Notifications: download/update progress, Accessibility guardian, update announcements. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Module features built into this APK (see docs/plans/single-apk-integration.md): the module
+         library manifests merge INTERNET, location, camera, microphone, calendar, foreground-service,
+         boot and install-packages permissions here. No ads, analytics or tracking. -->
     <!-- "No internet / back online" and hotspot glimpses (normal, install-time permissions). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -47,9 +59,20 @@
             <action android:name="android.intent.action.DELETE" />
             <data android:scheme="package" />
         </intent>
+        <!-- AI / assistant apps offered as Toolbox shortcuts (F7): launch the app if installed, else the website. -->
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="com.aliyun.tongyi" />
+        <package android:name="com.moonshot.kimichat" />
+        <package android:name="com.larus.nova" />
+        <package android:name="com.baidu.searchbox" />
     </queries>
 
     <application
+        android:name=".IslandApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -123,5 +146,12 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Accessibility protection: checks every ~15 min that a battery saver didn't turn the
+             accessibility service off, and offers a one-tap re-enable notification. -->
+        <service
+            android:name=".service.AccessibilityGuardJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

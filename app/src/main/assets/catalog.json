@@ -7,7 +7,8 @@
   "summary": "A small language model on your phone for notes, Catch me up and reply suggestions.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "automation",
@@ -17,7 +18,8 @@
   "summary": "Tasker, MacroDroid or adb can show cards and tools in the island.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "calendar",
@@ -27,7 +29,8 @@
   "summary": "Your next meeting in the island with one-tap Join.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "scanner",
@@ -37,7 +40,8 @@
   "summary": "Scan QR codes and barcodes from the island (links, Wi-Fi, UPI, contacts) and documents into a straightened PDF.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "screen",
@@ -47,7 +51,8 @@
   "summary": "Record your screen from the island: countdown, REC timer with Pause and Stop, phone sound or mic, then Play or Share.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "speech",
@@ -57,7 +62,8 @@
   "summary": "Hindi and Hinglish speech-to-text on your phone, used by Meeting Notes.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "updater",
@@ -67,7 +73,8 @@
   "summary": "Keeps the island and your modules up to date from GitHub.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "voice",
@@ -77,7 +84,8 @@
   "summary": "Record meetings or import audio; on-device English, Hindi and Hinglish transcripts, AI notes and questions.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  },
  {
   "id": "weather",
@@ -87,6 +95,7 @@
   "summary": "Weather and India's AQI (CPCB scale) in the island: tile, optional always-on temperature, rain-soon and poor-air alerts.",
   "developer": "Ajit Kumar Pal",
   "download": "https://github.com/ajitpal/dynamic-island-android/releases/latest",
-  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501"
+  "certSha256": "12178c6a653dd8e19c2414b0f4375270706820c14b0fc42bc5137c44d5416501",
+  "builtIn": true
  }
 ]

@@ -131,6 +131,7 @@ class SettingsPages(private val a: AppCompatActivity, private val hig: Hig, priv
         sw(sys, "Charging, silent, Bluetooth, flashlight", Prefs.F_SYSTEM, true)
         sw(sys, "Internet lost and back, hotspot, NFC", Prefs.CONNECTIVITY, true)
         sw(sys, "Camera and microphone in-use dots", Prefs.F_PRIVACY_DOTS, true)
+        sw(sys, "Earbuds battery and call status", Prefs.EARBUDS, true, "AirPods, Xiaomi/Redmi Buds and other Bluetooth audio; battery when the earbuds report it")
         sw(sys, "Unlock animation", Prefs.UNLOCK_ANIM, true)
     }
 
@@ -245,9 +246,9 @@ class SettingsPages(private val a: AppCompatActivity, private val hig: Hig, priv
     private fun smart() {
         val ai = com.ajit.dynamicisland.sdk.ai.AiClient
         val footer = when {
-            !ai.isInstalled(a) -> "Install the AI Engine module to use these. Everything runs on your phone."
+            !ai.isInstalled(a) -> "The built-in AI Engine isn't available on this build. Everything runs on your phone when it is."
             !ai.isTrusted(a) -> "⚠ The installed AI Engine isn't signed by the same developer as this app, so Smart Inbox won't use it."
-            else -> "Uses the AI Engine module on this phone. When a feature is on, the text of the notifications involved goes to that module only, never to the internet. One-time codes are masked first."
+            else -> "Uses the AI Engine built into this app. When a feature is on, the text of the notifications involved goes only to that on-device engine, never to the internet. One-time codes are masked first."
         }
         val s = hig.section(column, footer = footer)
         sw(s, "Catch me up", Prefs.SMART_DIGEST, false, "A summary of what's unread, in the Inbox and as an island tool")
@@ -300,7 +301,8 @@ class SettingsPages(private val a: AppCompatActivity, private val hig: Hig, priv
     private fun gestures() {
         val s = hig.section(column, "On an activity")
         listOf("Tap" to "Preview it (or open the app, see Behaviour)", "Long-press or swipe down" to "Expand, music controls",
-            "Swipe up or sideways" to "Shrink back to the pill", "Tap the side bubble" to "Switch between two activities")
+            "Swipe up or sideways" to "Hide it from the island (it keeps running; tap the empty island to bring it back)",
+            "Tap the side bubble" to "Switch between two activities")
             .forEach { (g, d) -> s.add(hig.row(g, d)) }
         val e = hig.section(column, "On the empty island")
         listOf("Long-press" to "Your tools (swipe sideways for more pages)", "Swipe down" to "Inbox",

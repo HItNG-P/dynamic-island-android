@@ -19,5 +19,6 @@
       "reason": "Shows the recording notification Android requires, with Pause and Stop"
     }
   ],
-  "privacy": "Videos are saved on your phone (Movies › Dynamic Island) and never uploaded. The module has no internet permission."
+  "privacy": "Videos are saved on your phone (Movies › Dynamic Island) and never uploaded. The module has no internet permission.",
+  "builtIn": true
 }

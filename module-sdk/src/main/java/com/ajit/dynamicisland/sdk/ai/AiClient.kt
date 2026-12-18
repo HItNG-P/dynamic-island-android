@@ -43,10 +43,21 @@ class AiClient(context: Context) {
         /** How long to wait for the engine to bind before giving up with a message. */
         const val CONNECT_TIMEOUT_MS = 15_000L
 
-        fun isInstalled(ctx: Context) = try { ctx.packageManager.getPackageInfo(AiContract.ENGINE_PACKAGE, 0); true } catch (e: Exception) { false }
+        /**
+         * The AI Engine compiled into the host APK (single-APK integration), or null when this app
+         * is not the host / doesn't carry it. Works in every process of the host app (:ai, :voice, …).
+         */
+        fun builtInEngine(ctx: Context): ComponentName? = try {
+            val c = ComponentName(ctx.packageName, AiContract.BUILT_IN_SERVICE)
+            ctx.packageManager.getServiceInfo(c, 0)
+            c
+        } catch (e: Exception) { null }
 
-        /** Installed and signed by a trusted (first-party) certificate. */
+        fun isInstalled(ctx: Context) = builtInEngine(ctx) != null || try { ctx.packageManager.getPackageInfo(AiContract.ENGINE_PACKAGE, 0); true } catch (e: Exception) { false }
+
+        /** Installed and signed by a trusted (first-party) certificate. A built-in engine is same-app. */
         fun isTrusted(ctx: Context): Boolean {
+            if (builtInEngine(ctx) != null) return true
             if (!isInstalled(ctx)) return false
             val pm = ctx.packageManager
             if (IslandContract.TRUSTED_HOST_CERTS.any { hex ->
@@ -58,7 +69,12 @@ class AiClient(context: Context) {
 
         /** Open the AI Engine app (to download a model). */
         fun openEngineApp(ctx: Context): Boolean = try {
-            ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(AiContract.ENGINE_PACKAGE)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            if (builtInEngine(ctx) != null) {
+                ctx.startActivity(Intent().setComponent(ComponentName(ctx.packageName, AiContract.BUILT_IN_ACTIVITY))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            } else {
+                ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(AiContract.ENGINE_PACKAGE)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            }
         } catch (e: Exception) { false }
     }
 
@@ -102,8 +118,12 @@ class AiClient(context: Context) {
         if (!isTrusted(ctx)) { connectError = null; onReady(null); return }
         synchronized(waiting) { waiting += onReady }
         if (!bound) {
+            // Prefer the AI Engine built into this APK; fall back to the standalone module app.
+            val builtIn = builtInEngine(ctx)
+            val engineIntent = if (builtIn != null) Intent(AiContract.ACTION_ENGINE).setComponent(builtIn)
+                else Intent(AiContract.ACTION_ENGINE).setPackage(AiContract.ENGINE_PACKAGE)
             bound = try {
-                ctx.bindService(Intent(AiContract.ACTION_ENGINE).setPackage(AiContract.ENGINE_PACKAGE), conn, Context.BIND_AUTO_CREATE)
+                ctx.bindService(engineIntent, conn, Context.BIND_AUTO_CREATE)
             } catch (e: Exception) { false }
             if (!bound) { connectError = "Couldn't start AI Engine"; flush(null); return }
         }

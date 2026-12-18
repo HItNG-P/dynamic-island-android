@@ -103,7 +103,7 @@ object Weather {
     }
 
     fun skyIcon(sky: Wmo.Sky, isDay: Boolean) = when (sky) {
-        Wmo.Sky.CLEAR -> if (isDay) R.drawable.ic_sun else R.drawable.ic_moon
+        Wmo.Sky.CLEAR -> if (isDay) R.drawable.ic_sun else R.drawable.ic_moon_weather
         Wmo.Sky.PARTLY -> if (isDay) R.drawable.ic_partly else R.drawable.ic_cloud
         Wmo.Sky.CLOUDY -> R.drawable.ic_cloud
         Wmo.Sky.FOG -> R.drawable.ic_fog

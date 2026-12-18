@@ -84,7 +84,11 @@ class IslandOverlay(
         const val INBOX_ID = "__inbox"
         /** Long-press the circle: every running activity in a list. */
         const val STACK_ID = "__stack"
-        fun isPanel(id: String?) = id == TOOLS_ID || id == INBOX_ID || id == STACK_ID
+        /** System Monitor panel (CPU, RAM, battery, running apps). */
+        const val SYS_ID = "__sysmon"
+        /** Cast panel (MediaRouter routes + system Cast settings). */
+        const val CAST_ID = "__cast"
+        fun isPanel(id: String?) = id == TOOLS_ID || id == INBOX_ID || id == STACK_ID || id == SYS_ID || id == CAST_ID
     }
 
     private val ctx: Context = ContextThemeWrapper(base, R.style.Theme_Island_Overlay)
@@ -208,6 +212,10 @@ class IslandOverlay(
     private val tickers = mutableListOf<() -> Unit>()
 
     private val collapseRunnable = Runnable { if (input == null) collapse() }
+    /** System Monitor auto-refresh: one second while the panel is open (cancelled on collapse/detach). */
+    private val sysRefresh = Runnable {
+        if (attached && expandedId == SYS_ID && input == null) { lastSig = ""; refresh() }
+    }
     private val tickRunnable = object : Runnable {
         override fun run() {
             tickers.forEach { it() }
@@ -299,6 +307,9 @@ class IslandOverlay(
     }
 
     fun detach() {
+        // The Catch me up listener is a process-wide singleton; a detached overlay must not stay
+        // registered (it would keep views alive and keep writing the digest card to the repository).
+        if (digestShown) closeDigest()
         handler.removeCallbacksAndMessages(null)
         animator?.cancel()
         if (touchAttached) try { wm.removeView(touchView) } catch (_: Exception) {}
@@ -372,7 +383,10 @@ class IslandOverlay(
     // ------------------------------------------------------------------ state machine
 
     private fun isVisible(a: IslandActivity): Boolean {
-        if (!prefs.kindEnabled(a.kind)) return false
+        // "Catch me up" / "Unlock to Catch Up" are the app's own cards (Kind.LIVE). They must not
+        // disappear just because the user turned off "Live scores, rides, Live Updates" for other apps.
+        val ownCatchUp = a.packageName == ctx.packageName && a.kind == Kind.LIVE
+        if (!ownCatchUp && !prefs.kindEnabled(a.kind)) return false
         dismissed[a.id]?.let { if (it == a.contentHash) return false else dismissed.remove(a.id) }
         if (prefs.hideForegroundApp && a.kind != Kind.CALL && a.kind != Kind.SYSTEM &&
             a.packageName != ctx.packageName && a.packageName == foregroundPkg
@@ -396,6 +410,8 @@ class IslandOverlay(
     fun refresh(force: Boolean = false) {
         if (!attached) return
         if (input != null && !force) return // don't rebuild while the user is typing
+        // Forget "swiped away" marks for activities that are no longer running (keeps the map bounded).
+        dismissed.keys.retainAll(IslandRepository.activities.value.keys)
         val visible = IslandRepository.activities.value.values
             .filter { isVisible(it) }
             .sortedWith(compareByDescending<IslandActivity> { it.priority }.thenByDescending { it.updatedAt }.thenBy { it.id })
@@ -448,6 +464,7 @@ class IslandOverlay(
             setTouchable(false)
             setWindow(1, 1)
             stopTicking()
+            handler.removeCallbacks(sysRefresh)
             return
         }
         root.visibility = View.VISIBLE
@@ -511,6 +528,10 @@ class IslandOverlay(
                     binder.expanded { buildInbox(topPad, inboxCache, inboxUnread, isLocked()) }
                 } else if (expandedId == STACK_ID) {
                     binder.expanded { buildStack(topPad, stack.all.take(com.ajit.dynamicisland.core.IslandStack.LIST_MAX), stack.primary?.id, stack.count) }
+                } else if (expandedId == SYS_ID) {
+                    binder.expanded { buildSystemMonitor(topPad, com.ajit.dynamicisland.core.sysmon.SystemMonitor.sample(ctx)) }
+                } else if (expandedId == CAST_ID) {
+                    binder.expanded { buildCast(topPad, com.ajit.dynamicisland.core.cast.CastMonitor.state()) }
                 } else {
                     binder.expanded { buildExpanded(a!!, topPad, if (inputFor == a.id) input else null) }
                 }
@@ -522,6 +543,9 @@ class IslandOverlay(
                 applyLook(a)
                 animateTo(g.expandedW, max(content.measuredHeight, g.compactH * 2), dp(8) + dp(26) * prefs.roundness)
                 if (swap) fadeIn(expandedHost)
+                // The System Monitor is live: rebuild it once a second while it is open.
+                handler.removeCallbacks(sysRefresh)
+                if (expandedId == SYS_ID) handler.postDelayed(sysRefresh, 1000)
             }
             Mode.HIDDEN -> Unit
         }
@@ -802,6 +826,8 @@ class IslandOverlay(
                     }
                 }
             } else { // swipe sideways = dismiss the animation back to the pill (activity keeps running, like iOS)
+                // On the compact pill, swiping up or sideways hides that activity from the island (tap the
+                // empty island to bring hidden ones back); the activity itself keeps running.
                 when (mode) {
                     Mode.EXPANDED -> if (expandedId == TOOLS_ID && input == null) {
                         // Swipe between tool pages.
@@ -863,8 +889,9 @@ class IslandOverlay(
         val a = IslandRepository.get(id) ?: return
         if (!isVisible(a) || hiddenByEnvironment() && a.kind != Kind.CALL) return
         IslandDebug.lastPeek = "$id ${a.kind}" 
-        // Don't steal the island from something the user opened themselves (except calls).
-        if (expandedId != null && expandedId != id && stickyPeekId == null && a.kind != Kind.CALL) return
+        // Don't steal the island from something already expanded (a card the user opened, a message
+        // peek, or a sticky incoming-call card) — except a new incoming call, which always wins.
+        if (expandedId != null && expandedId != id && a.kind != Kind.CALL) return
         expandedId = id
         haptic()
         handler.removeCallbacks(collapseRunnable)
@@ -1011,6 +1038,15 @@ class IslandOverlay(
             id == "bt" -> { collapse(); launchIntent(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
             id == "nfc" -> { collapse(); launchIntent(Intent(Settings.Panel.ACTION_NFC)) }
             id == "volume" -> { collapse(); launchIntent(Intent(Settings.Panel.ACTION_VOLUME)) }
+            id == "location" -> openSystem(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            id == "airplane" -> openSystem(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            id == "hotspot" -> openSystem(Settings.ACTION_WIRELESS_SETTINGS)
+            id == "datasaver" -> openSystem(Settings.ACTION_DATA_USAGE_SETTINGS)
+            id == "batterysaver" -> openSystem(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            id == "cast" -> { haptic(); expand(CAST_ID) }
+            id == "sysmon" -> { haptic(); expand(SYS_ID) }
+            id == "google" -> startInput(TOOLS_ID, "Search Google…") { q -> openWebSearch(q) }
+            ToolCatalog.aiApp(id) != null -> { collapse(); openAiApp(ToolCatalog.aiApp(id)!!) }
             id == "ringer" -> cycleRinger()
             id == "dnd" -> toggleDnd()
             id.startsWith(ModuleRegistry.TOOL_PREFIX) -> { collapse(); ModuleRegistry.toolTapped(id) }
@@ -1119,20 +1155,48 @@ class IslandOverlay(
 
     private fun isLocked() = prefs.privacyLock && ctx.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
+    /** Open a system settings screen for a toolbox switch; falls back to the main Settings screen. */
+    private fun openSystem(action: String) {
+        collapse()
+        if (!launchIntent(Intent(action))) launchIntent(Intent(Settings.ACTION_SETTINGS))
+    }
+
+    /** Google Search with the text typed in the island; falls back to the browser. */
+    private fun openWebSearch(query: String) {
+        collapse()
+        val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, query)
+        if (!launchIntent(i)) com.ajit.dynamicisland.core.Launcher.openUrl(ctx, "https://www.google.com/search?q=" + android.net.Uri.encode(query))
+    }
+
+    /** Open an AI/assistant app if installed, else its website (never fakes a chat UI). */
+    private fun openAiApp(a: ToolCatalog.AiApp) {
+        collapse()
+        val launch = try { ctx.packageManager.getLaunchIntentForPackage(a.pkg) } catch (_: Exception) { null }
+        if (launch != null) { launchIntent(launch); return }
+        com.ajit.dynamicisland.core.Launcher.openUrl(ctx, a.url)
+    }
+
     /** Start an activity from the overlay (works with Android 14+ background-start rules). */
-    private fun launchIntent(intent: Intent) {
+    private fun launchIntent(intent: Intent): Boolean {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(ctx, intent.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        if (!sendPending(pi)) try { ctx.startActivity(intent) } catch (_: Exception) {}
+        if (sendPending(pi)) return true
+        return try { ctx.startActivity(intent); true } catch (_: Exception) { false }
     }
 
     override fun addTicker(t: () -> Unit) { tickers += t }
 
     override fun submitInput(text: String) {
         val i = input ?: return
+        // endInput() clears inputFor, so remember the activity this input belongs to first.
+        val target = inputFor
         if (text.isNotBlank()) i.onSend(text.trim())
         endInput()
-        if (inputFor != TOOLS_ID) primary?.takeIf { it.kind == Kind.MESSAGE }?.let { IslandRepository.remove(it.id) }
+        // Quick reply: dismiss the message that was answered — not whichever message happens to be
+        // primary (a second message may have arrived or the user may be replying from the stack).
+        if (target != null && target != TOOLS_ID) {
+            IslandRepository.get(target)?.takeIf { it.kind == Kind.MESSAGE }?.let { IslandRepository.remove(it.id) }
+        }
         collapse()
     }
 

@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
+import android.widget.Toast
 import ai.moonshine.voice.TranscriptEvent
 import ai.moonshine.voice.Transcriber
 import com.ajit.dynamicisland.sdk.ActionStyle
@@ -63,6 +64,8 @@ class RecorderService : Service() {
         const val CARD_REC = "rec"
         const val CARD_SAVED = "saved"
         private const val RATE = 16_000
+        /** How long a cancelled transcription may take to confirm before it is finished locally. */
+        private const val CANCEL_GRACE_MS = 3000L
         private const val RED = 0xFFFF453A.toInt()
         private const val PURPLE = 0xFF5E5CE6.toInt()
         private const val ORANGE = 0xFFFF9500.toInt()
@@ -117,6 +120,10 @@ class RecorderService : Service() {
     private var stt: AndroidStt? = null
     private var speech: SpeechClient? = null
     private var speechJob: String? = null
+    private var speechRid: String? = null
+    private val speechGot = mutableListOf<Line>()
+    @Volatile private var transcribeGen = 0
+    private var cancelWatchdog: Runnable? = null
 
     val elapsedMs: Long get() = recordedSamples * 1000 / RATE
     val liveCaption: String? get() = caption
@@ -132,15 +139,21 @@ class RecorderService : Service() {
             ACTION_SUMMARIZE -> {
                 val rid = intent?.getStringExtra(EXTRA_ID)
                 val t = runCatching { Template.valueOf(intent?.getStringExtra(EXTRA_TEMPLATE)!!) }.getOrDefault(VoicePrefs.template(this))
-                if (st == State.IDLE && rid != null) beginNotes(rid, t) else if (st == State.IDLE) stopSelf()
+                if (st != State.IDLE) busy(action, st) else if (rid != null) beginNotes(rid, t) else stopSelf()
             }
             ACTION_IMPORT -> {
                 val uri = intent?.getStringExtra(EXTRA_URI)?.let(Uri::parse)
-                if (st == State.IDLE && uri != null) beginImport(uri) else if (st == State.IDLE) stopSelf()
+                if (st != State.IDLE) busy(action, st) else if (uri != null) beginImport(uri) else stopSelf()
             }
-            else -> handle(action)
+            else -> if (action == ACTION_START && st != State.IDLE) busy(action, st) else handle(action)
         }
         return START_NOT_STICKY
+    }
+
+    /** A start / summarise / import request arrived while the recorder is busy: tell the person instead of dropping it. */
+    private fun busy(action: String, state: State) {
+        val msg = RecorderRequests.busyMessage(action, state) ?: return
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
     fun handle(action: String) {
@@ -149,7 +162,15 @@ class RecorderService : Service() {
             ACTION_PAUSE -> if (st == State.RECORDING) { paused = true; st = State.PAUSED; changed(force = true) }
             ACTION_RESUME -> if (st == State.PAUSED) { paused = false; st = State.RECORDING; changed(force = true) }
             ACTION_CANCEL_NOTES -> if (st == State.SUMMARIZING) { notesCancelled = true; notesStatus = "Cancelling…"; changed(force = true) }
-            ACTION_CANCEL_TRANSCRIBE -> if (st == State.TRANSCRIBING) { transcribeCancelled = true; speechJob?.let { speech?.cancel(it) }; transcribeStatus = "Cancelling…"; changed(force = true) }
+            ACTION_CANCEL_TRANSCRIBE -> if (st == State.TRANSCRIBING) {
+                transcribeCancelled = true
+                transcribeStatus = "Cancelling…"; changed(force = true)
+                // Speech Pack reports E_CANCELLED synchronously when connected (which may already finish the
+                // job here); when it isn't connected yet, or for Moonshine/Android, the watchdog makes sure
+                // the screen never stays on "Cancelling…".
+                speechJob?.let { speech?.cancel(it) }
+                if (st == State.TRANSCRIBING) armCancelWatchdog()
+            }
             ACTION_STOP -> if (st == State.RECORDING || st == State.PAUSED || st == State.STARTING) { stopRequested = true; st = State.SAVING; changed(force = true) }
         }
     }
@@ -179,6 +200,7 @@ class RecorderService : Service() {
 
     private fun begin() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { stopSelf(); return }
+        stopStt()
         createChannel()
         try {
             startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -191,16 +213,19 @@ class RecorderService : Service() {
         changed(force = true)
         choosePlan { p ->
             plan = p
+            // Capture the chosen English model now: changing the model row while recording must not make
+            // the recorder load a different (or deleted) model than the one the plan was checked against.
+            val model = ModelStore.selected(this)
             when (p) {
                 is Plan.NeedsSetup -> { fail(planProblem(p)); return@choosePlan }
-                Plan.MoonshineLive -> if (!ModelStore.isPresent(this)) { fail("Download the English speech model in Meeting Notes first."); return@choosePlan }
+                Plan.MoonshineLive -> if (!ModelStore.isPresent(this, model)) { fail("Download the English speech model in Meeting Notes first."); return@choosePlan }
                 else -> {}
             }
             if (stopRequested) { quit(); return@choosePlan }
             startedAt = System.currentTimeMillis()
             id = Recordings.newId(startedAt)
             engineName = when (p) {
-                Plan.MoonshineLive -> ModelStore.selected(this).name
+                Plan.MoonshineLive -> model.name
                 Plan.AndroidLive -> "android-hi"
                 else -> "speechpack"
             }
@@ -209,7 +234,7 @@ class RecorderService : Service() {
                 onLine = { start, text -> synchronized(lines) { lines += Line(start, text) }; caption = text; changed() },
                 onError = { msg -> main.post { postError(msg) } },
             ).also { it.start() }
-            thread = Thread({ run() }, "recorder").also { it.start() }
+            thread = Thread({ run(model) }, "recorder").also { it.start() }
         }
     }
 
@@ -226,14 +251,13 @@ class RecorderService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
 
-    private fun run() {
+    private fun run(model: ModelStore.Size) {
         var transcriber: Transcriber? = null
         var rec: AudioRecord? = null
         var aac: AacWriter? = null
         val dir = Recordings.dir(this, id).apply { mkdirs() }
         try {
             if (plan == Plan.MoonshineLive) {
-                val model = ModelStore.selected(this)
                 transcriber = Transcriber().apply {
                     loadFromFiles(ModelStore.dir(this@RecorderService, model).absolutePath, model.arch)
                     addListener { ev -> ev.accept(visitor) }
@@ -281,7 +305,8 @@ class RecorderService : Service() {
         val dir = Recordings.dir(this, id)
         val saved = synchronized(lines) { lines.sortedBy { it.startMs } }
         if (recordedSamples == 0L) { dir.deleteRecursively(); finished(emptyList(), false); return }
-        Recordings.save(this, Recording(id, defaultTitle(), startedAt, elapsedMs, saved, engineName, lang.name.lowercase()))
+        val title = defaultTitle()
+        Recordings.save(this, Recording(id, title, startedAt, elapsedMs, saved, engineName, lang.name.lowercase(), autoTitle = title))
         if (plan == Plan.SpeechPackAfter && audioOk) { transcribeWithSpeechPack(id, File(dir, "audio.m4a")); return }
         finished(saved, true)
     }
@@ -311,23 +336,40 @@ class RecorderService : Service() {
 
     /** Hindi without live captions: the Speech Pack writes the transcript from the saved audio. */
     private fun transcribeWithSpeechPack(rid: String, audio: File, imported: Boolean = false) {
+        cancelWatchdog?.let { main.removeCallbacks(it) }; cancelWatchdog = null
+        val gen = ++transcribeGen
         st = State.TRANSCRIBING; transcribing = rid; transcribeStatus = "Starting Speech Pack…"; transcribeFraction = 0f; transcribeCancelled = false
         try { startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) } catch (e: Exception) { Log.w(TAG, "dataSync refused", e) }
         changed(force = true)
-        val got = mutableListOf<Line>()
+        speechGot.clear()
+        speechRid = rid
         val c = SpeechClient(this).also { speech = it }
         speechJob = c.transcribe(audio, "hi",
-            onLine = { start, _, text -> got += Line(start, text); caption = text; changed() },
+            onLine = { start, _, text -> if (gen == transcribeGen) { speechGot += Line(start, text); caption = text; changed() } },
             onProgress = { stage, f ->
-                transcribeStatus = if (stage == SpeechContract.STAGE_LOADING) "Loading the Hindi speech model" else "Writing the transcript · ${(f * 100).toInt()}%"
-                transcribeFraction = f; changed()
+                if (gen == transcribeGen) {
+                    transcribeStatus = if (stage == SpeechContract.STAGE_LOADING) "Loading the Hindi speech model" else "Writing the transcript · ${(f * 100).toInt()}%"
+                    transcribeFraction = f; changed()
+                }
             },
-            onDone = { c.close(); speech = null; transcribed(rid, got, null) },
-            onError = { code, msg -> c.close(); speech = null; transcribed(rid, got, if (code == SpeechContract.E_CANCELLED) null else msg) },
+            onDone = { if (gen == transcribeGen) finishSpeech(rid, null) },
+            onError = { code, msg -> if (gen == transcribeGen) finishSpeech(rid, if (code == SpeechContract.E_CANCELLED) null else msg) },
         )
     }
 
+    /** Speech Pack finished (or was cancelled): keep the lines that came back and reset. Safe to call twice. */
+    private fun finishSpeech(rid: String, err: String?) {
+        if (speechRid != rid) return
+        speechRid = null
+        val got = speechGot.toList(); speechGot.clear()
+        speech?.let { runCatching { it.close() } }; speech = null; speechJob = null
+        transcribed(rid, got, err)
+    }
+
     private fun transcribed(rid: String, got: List<Line>, err: String?) {
+        if (st != State.TRANSCRIBING || transcribing != rid) return   // late answer after a cancel already finished
+        transcribeGen++
+        cancelWatchdog?.let { main.removeCallbacks(it) }; cancelWatchdog = null
         transcribing = null; speechJob = null
         val r = Recordings.load(this, rid)
         if (r != null) Recordings.save(this, r.copy(lines = got.sortedBy { it.startMs }))
@@ -338,22 +380,72 @@ class RecorderService : Service() {
         finished(saved, r != null && !transcribeCancelled)
     }
 
+    /** After a cancel: if the engine doesn't finish by itself (e.g. Speech Pack wasn't connected yet), finish locally. */
+    private fun armCancelWatchdog() {
+        cancelWatchdog?.let { main.removeCallbacks(it) }
+        val gen = transcribeGen
+        val w = Runnable { if (gen == transcribeGen) forceFinishTranscribe() }
+        cancelWatchdog = w
+        main.postDelayed(w, CANCEL_GRACE_MS)
+    }
+
+    /** Stop any Android recognizer left over from a cancelled transcription (main thread). */
+    private fun stopStt() {
+        val s = stt ?: return
+        stt = null
+        runCatching { s.stop {} }
+    }
+
+    /** The cancel watchdog: finish with what has arrived so the screen never stays on "Cancelling…". */
+    private fun forceFinishTranscribe() {
+        if (st != State.TRANSCRIBING || !transcribeCancelled) return
+        stopStt()
+        speechRid?.let { finishSpeech(it, null); return }
+        val rid = transcribing
+        if (rid != null && Recordings.load(this, rid) != null) { transcribed(rid, synchronized(lines) { lines.toList() }, null); return }
+        // Still choosing an engine for an import, or copying the file: nothing is saved yet, so just stop.
+        abortTranscribing()
+    }
+
+    /** An import was cancelled before its recording was saved: reset the service to idle. */
+    private fun abortTranscribing() {
+        transcribeGen++
+        cancelWatchdog?.let { main.removeCallbacks(it) }; cancelWatchdog = null
+        stopStt()
+        transcribing = null; speechJob = null; speechRid = null; speechGot.clear()
+        speech?.let { runCatching { it.close() } }; speech = null
+        transcribeCancelled = false
+        st = State.IDLE
+        IslandModuleService.current?.island?.remove(CARD_REC)
+        listeners.toList().forEach { it() }
+        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+    }
+
     /** Copy an audio file in and transcribe it with the engine for the chosen language. */
     private fun beginImport(uri: Uri) {
         createChannel()
         try { startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) } catch (e: Exception) { Log.w(TAG, "dataSync refused", e); stopSelf(); return }
-        st = State.TRANSCRIBING; transcribeStatus = "Importing…"; transcribeFraction = 0f; transcribeCancelled = false; lastProblem = null; caption = null
+        stopStt()
+        cancelWatchdog?.let { main.removeCallbacks(it) }; cancelWatchdog = null
+        val gen = ++transcribeGen
+        st = State.TRANSCRIBING; transcribing = null; transcribeStatus = "Importing…"; transcribeFraction = 0f; transcribeCancelled = false; lastProblem = null; caption = null
         synchronized(lines) { lines.clear() }
         changed(force = true)
         choosePlan { p ->
+            if (gen != transcribeGen) return@choosePlan
+            if (transcribeCancelled) { abortTranscribing(); return@choosePlan }
             plan = p
-            if (p is Plan.NeedsSetup) { transcribing = null; fail(planProblem(p)); return@choosePlan }
-            if (p == Plan.MoonshineLive && !ModelStore.isPresent(this)) { transcribing = null; fail("Download the English speech model in Meeting Notes first."); return@choosePlan }
-            Thread({ importWork(uri, p) }, "import").start()
+            // Capture the model with the plan: a model-row change while importing must not pick a different one.
+            val model = ModelStore.selected(this)
+            if (p is Plan.NeedsSetup) { fail(planProblem(p)); return@choosePlan }
+            if (p == Plan.MoonshineLive && !ModelStore.isPresent(this, model)) { fail("Download the English speech model in Meeting Notes first."); return@choosePlan }
+            Thread({ importWork(uri, p, model, gen) }, "import").start()
         }
     }
 
-    private fun importWork(uri: Uri, p: Plan) {
+    private fun importWork(uri: Uri, p: Plan, model: ModelStore.Size, gen: Int) {
+        if (gen != transcribeGen) return
+        if (transcribeCancelled) { main.post { if (gen == transcribeGen) abortTranscribing() }; return }
         startedAt = System.currentTimeMillis()
         id = Recordings.newId(startedAt)
         transcribing = id
@@ -363,15 +455,20 @@ class RecorderService : Service() {
         val file = File(dir, "audio.$ext")
         try {
             contentResolver.openInputStream(uri)!!.use { i -> file.outputStream().use { i.copyTo(it) } }
+            if (gen != transcribeGen || transcribeCancelled) {   // cancelled while copying
+                dir.deleteRecursively()
+                main.post { if (gen == transcribeGen) abortTranscribing() }
+                return
+            }
             val durMs = runCatching { android.media.MediaMetadataRetriever().use { m -> m.setDataSource(file.path); m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() } }.getOrDefault(0L)
             val title = name.substringBeforeLast('.').take(60).ifBlank { "Imported audio" }
-            engineName = when (p) { Plan.MoonshineLive -> ModelStore.selected(this).name; Plan.AndroidLive -> "android-hi"; else -> "speechpack" }
-            Recordings.save(this, Recording(id, title, startedAt, durMs, emptyList(), engineName, lang.name.lowercase(), imported = true))
+            engineName = when (p) { Plan.MoonshineLive -> model.name; Plan.AndroidLive -> "android-hi"; else -> "speechpack" }
+            Recordings.save(this, Recording(id, title, startedAt, durMs, emptyList(), engineName, lang.name.lowercase(), imported = true, autoTitle = title))
             recordedSamples = durMs * RATE / 1000
             when (p) {
-                Plan.SpeechPackAfter -> main.post { transcribeWithSpeechPack(id, file, imported = true) }
-                Plan.MoonshineLive -> decodeInto(file, durMs) { chunk, tr -> tr!!.addAudio(chunk, RATE) }
-                Plan.AndroidLive -> decodeInto(file, durMs) { chunk, _ ->
+                Plan.SpeechPackAfter -> main.post { if (gen == transcribeGen) transcribeWithSpeechPack(id, file, imported = true) }
+                Plan.MoonshineLive -> decodeInto(file, durMs, model, id) { chunk, tr -> tr!!.addAudio(chunk, RATE) }
+                Plan.AndroidLive -> decodeInto(file, durMs, model, id) { chunk, _ ->
                     val s = ShortArray(chunk.size) { (chunk[it].coerceIn(-1f, 1f) * 32767).toInt().toShort() }
                     stt?.write(s, s.size)
                 }
@@ -379,19 +476,22 @@ class RecorderService : Service() {
             }
         } catch (t: Throwable) {
             Log.e(TAG, "import failed", t)
-            main.post { transcribing = null; dir.deleteRecursively(); fail("Couldn't import this file: ${t.message ?: t.javaClass.simpleName}") }
+            main.post {
+                if (gen != transcribeGen) { dir.deleteRecursively(); return@post }
+                transcribing = null; dir.deleteRecursively(); fail("Couldn't import this file: ${t.message ?: t.javaClass.simpleName}")
+            }
         }
     }
 
     /** Decode an imported file and feed it to Moonshine or Android's recognizer (whichever [plan] says). */
-    private fun decodeInto(file: File, durMs: Long, feed: (FloatArray, Transcriber?) -> Unit) {
+    private fun decodeInto(file: File, durMs: Long, model: ModelStore.Size, rid: String, feed: (FloatArray, Transcriber?) -> Unit) {
         var transcriber: Transcriber? = null
         if (plan == Plan.MoonshineLive) {
-            val model = ModelStore.selected(this)
             transcriber = Transcriber().apply { loadFromFiles(ModelStore.dir(this@RecorderService, model).absolutePath, model.arch); addListener { ev -> ev.accept(visitor) }; start() }
         } else {
             val ready = java.util.concurrent.CountDownLatch(1)
             main.post {
+                if (st != State.TRANSCRIBING || transcribing != rid) { ready.countDown(); return@post }
                 stt = AndroidStt(this, lang, onPartial = { caption = it; changed() },
                     onLine = { start, text -> synchronized(lines) { lines += Line(start, text) }; caption = text; changed() },
                     onError = { msg -> postError(msg) }).also { it.start() }
@@ -410,8 +510,11 @@ class RecorderService : Service() {
         }
         runCatching { transcriber?.stop() }; runCatching { transcriber?.close() }
         main.post {
-            val done = { val got = synchronized(lines) { lines.toList() }; stt = null; transcribed(id, got, null) }
-            stt?.stop { done() } ?: done()
+            // A cancel watchdog may already have finished this transcription and started a new one.
+            if (st != State.TRANSCRIBING || transcribing != rid) return@post
+            val s = stt
+            val done = { val got = synchronized(lines) { lines.toList() }; if (stt === s) stt = null; transcribed(rid, got, null) }
+            s?.stop { done() } ?: done()
         }
     }
 
@@ -549,8 +652,11 @@ class RecorderService : Service() {
                     main.post { changed() }
                 }, { notesCancelled })
                 NotesStore.save(this, rid, notes)
-                // Use the AI title unless the user already renamed the meeting.
-                if (notes.title != null && (rec.title.startsWith("Meeting · ") || rec.imported)) Recordings.rename(this, rid, notes.title)
+                // Use the AI title only while the meeting still has the automatic one (the default or the
+                // imported file's name). Re-read it first: the person may have renamed it while the notes
+                // were being written. A name the person typed or chose is never overwritten.
+                val latest = Recordings.load(this, rid) ?: rec
+                adoptAiTitle(latest, notes.title)?.let { Recordings.rename(this, rid, it) }
             } catch (e: NoteWriter.Failed) { err = if (notesCancelled) null else e.message }
             catch (t: Throwable) { Log.e(TAG, "notes failed", t); err = t.message ?: "Couldn't write notes" }
             main.post { notesDone(rid, notes, err) }

@@ -38,8 +38,9 @@ class UpdaterModule : IslandModuleService() {
         island.postTile(b.build())
     }
 
-    fun announce(av: Updater.State.Available) {
-        if (!island.isConnected) return
+    /** Shows the update card in the island. True if it was posted (the island is connected). */
+    fun announce(av: Updater.State.Available): Boolean {
+        if (!island.isConnected) return false
         val n = av.items.size
         island.post(IslandCard.Builder(this, "available")
             .title(if (n == 1) "Update Available" else "$n Updates Available")
@@ -49,6 +50,7 @@ class UpdaterModule : IslandModuleService() {
             .activityAction("view", "View", MainActivity::class.java)
             .peek(5000).expiresIn(6 * 3600_000L).build())
         refreshTile()
+        return true
     }
 
     companion object {

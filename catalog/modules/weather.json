@@ -19,5 +19,6 @@
       "reason": "Optional: approximate current location, only while the Weather screen is open"
     }
   ],
-  "privacy": "Sends only the place, rounded to about 1 km, to Open-Meteo, with no account or ID. Never uses location in the background."
+  "privacy": "Sends only the place, rounded to about 1 km, to Open-Meteo, with no account or ID. Never uses location in the background.",
+  "builtIn": true
 }

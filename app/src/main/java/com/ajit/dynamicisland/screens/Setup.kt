@@ -31,6 +31,10 @@ object Setup {
 
     fun bluetooth(ctx: Context) = ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
+    /** Android 13+: notifications are opt-in. Used for recording/update/accessibility notices. */
+    fun notifications(ctx: Context) = android.os.Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     /** Both required permissions granted. */
     fun ready(ctx: Context) = notificationAccess(ctx) && accessibility(ctx)
 
@@ -91,7 +95,7 @@ object Setup {
             .setMessage(
                 "• Notification access: reads notifications and media sessions on this phone only, to show them in the island and let you reply or control playback.\n\n" +
                     "• Accessibility service: used only to draw the island above the status bar and lock screen, and to know which app is open so it can hide that app's own activity. It does not read text on your screen.\n\n" +
-                    "• Nothing leaves your phone: the app has no internet permission, no ads and no analytics."
+                    "• Your data: no ads, no analytics, no tracking and no accounts. The app only uses the internet for features you turn on — model downloads (AI Engine, Speech Pack), weather from Open-Meteo, and update checks/downloads from GitHub. Notification text is only shared with the on-device AI Engine when you enable Smart Inbox."
             )
             .setPositiveButton("Agree and continue") { _, _ -> prefs.set("disclosure_ok", true); then() }
             .setNegativeButton("Not now", null)

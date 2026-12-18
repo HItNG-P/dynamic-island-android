@@ -34,13 +34,19 @@ class Brain(private val ctx: Context) {
 
     fun generate(system: String, prompt: String, maxTokens: Int, temperature: Float,
                  onPartial: (String) -> Unit = {}, isCancelled: () -> Boolean = { false }): Out {
+        if (isCancelled()) return Out(null, AiContract.E_CANCELLED, "Cancelled")
         if (nanoOn && Nano.isForeground()) {
-            val r = Nano.generateBlocking(system, prompt, maxTokens, temperature, onPartial)
-            if (r.text != null) { usedBy += "Gemini Nano"; return Out(r.text) }
-            if (!r.tryElsewhere) return Out(null, AiContract.E_CANCELLED, r.message)
+            val r = Nano.generateBlocking(system, prompt, maxTokens, temperature, onPartial, isCancelled)
+            when (nanoStep(r.text, r.tryElsewhere)) {
+                NanoStep.ANSWERED -> { usedBy += "Gemini Nano"; return Out(r.text) }
+                NanoStep.CANCELLED -> return Out(null, AiContract.E_CANCELLED, r.message)
+                NanoStep.ELSEWHERE -> {}
+            }
+            if (isCancelled()) return Out(null, AiContract.E_CANCELLED, "Cancelled")
             if (!AiClient.isTrusted(ctx)) return Out(null, AiContract.E_UNAVAILABLE,
                 (r.message ?: "Gemini Nano couldn't answer") + ". Keep Meeting Notes open, or install the AI Engine module.")
         }
+        if (isCancelled()) return Out(null, AiContract.E_CANCELLED, "Cancelled")
         if (!AiClient.isTrusted(ctx)) return Out(null, AiContract.E_UNAVAILABLE,
             if (VoicePrefs.useNano(ctx) && Nano.lastStatus == Nano.Status.AVAILABLE) "Gemini Nano only works while Meeting Notes is on screen. Install the AI Engine module for background notes."
             else "Install the AI Engine module to use AI")
@@ -55,4 +61,14 @@ class Brain(private val ctx: Context) {
         /** Is any AI available to this app (without blocking on the engine)? */
         fun anyInstalled(ctx: Context) = AiClient.isTrusted(ctx) || (VoicePrefs.useNano(ctx) && Nano.lastStatus == Nano.Status.AVAILABLE)
     }
+}
+
+/** What to do with a Gemini Nano result: use its answer, stop because it was cancelled, or try the AI Engine. */
+internal enum class NanoStep { ANSWERED, CANCELLED, ELSEWHERE }
+
+/** A cancelled Nano result means the person stopped it; it must not fall through and answer from another engine. */
+internal fun nanoStep(text: String?, tryElsewhere: Boolean): NanoStep = when {
+    text != null -> NanoStep.ANSWERED
+    !tryElsewhere -> NanoStep.CANCELLED
+    else -> NanoStep.ELSEWHERE
 }

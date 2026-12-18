@@ -15,5 +15,6 @@
       "reason": "Reads upcoming events on this phone"
     }
   ],
-  "privacy": "Everything stays on the phone. See PRIVACY.md in the repository."
+  "privacy": "Everything stays on the phone. See PRIVACY.md in the repository.",
+  "builtIn": true
 }

@@ -42,8 +42,16 @@ object Updater {
     private val main = Handler(Looper.getMainLooper())
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "updater") }
     private val listeners = mutableListOf<Listener>()
+    /** Callbacks waiting for a check that is already running; they all get its result. */
+    private val waiters = mutableListOf<(Int) -> Unit>()
     var state: State = State.Idle
         private set
+
+    /** True while [MainActivity] is in front. Starting Android's install prompt from the background is blocked. */
+    @Volatile var screenVisible: Boolean = false
+        private set
+
+    fun setScreenVisible(visible: Boolean) { screenVisible = visible }
 
     fun addListener(l: Listener) { listeners += l; l.onState(state) }
     fun removeListener(l: Listener) { listeners -= l }
@@ -53,9 +61,17 @@ object Updater {
 
     // ------------------------------------------------------------------ checking
 
-    /** Check now (main thread). [then] gets the number of updates, or -1 on failure. */
+    /**
+     * Check now (main thread). [then] gets the number of updates, or -1 on failure, and is always
+     * called: when a check is already running it gets that check's result, and while an install is
+     * in progress it gets -1 at once, so a JobService can always call jobFinished.
+     */
     fun check(ctx: Context, then: (Int) -> Unit = {}) {
-        if (state == State.Checking || installing) return
+        when (UpdateRules.checkGate(state == State.Checking, installing)) {
+            UpdateRules.CheckGate.JOIN_RUNNING -> { waiters += then; return }
+            UpdateRules.CheckGate.BUSY_INSTALLING -> { then(-1); return }
+            UpdateRules.CheckGate.START -> Unit
+        }
         val app = ctx.applicationContext
         set(State.Checking)
         worker.execute {
@@ -65,18 +81,21 @@ object Updater {
             main.post {
                 val now = System.currentTimeMillis()
                 UPrefs.setLastCheck(app, now)
-                result.fold(
+                val n = result.fold(
                     onSuccess = { r ->
                         val ups = Repo.pending(r) { installedVersion(app, it) }
                         UPrefs.setAvailable(app, ups.size, r.version)
                         PendingFile.write(app, ups.map { it.app })
                         set(if (ups.isEmpty()) State.UpToDate(now, r.version) else State.Available(r, ups.map { Item(it) }, now))
-                        then(ups.size)
+                        ups.size
                     },
                     onFailure = { e ->
-                        set(State.Failed(friendly(e), now)); then(-1)
+                        set(State.Failed(friendly(e), now)); -1
                     },
                 )
+                val joined = waiters.toList(); waiters.clear()
+                then(n)
+                joined.forEach { it(n) }
                 UpdaterModule.instance?.refreshTile()
             }
         }
@@ -195,24 +214,29 @@ object Updater {
 
     private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
+    /** Checks the install permission on the main thread, then copies the APK into Android's installer session on the worker. */
     private fun startInstall(ctx: Context, f: File, a: Release.App) {
         val pm = ctx.packageManager
         if (!pm.canRequestPackageInstalls()) { fail(ctx, a.pkg, NEEDS_PERMISSION); return }
-        try {
-            val installer = pm.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(a.pkg)
-                // Skips Android's prompt only where it allows that (apps this Updater installed itself, Android 12+).
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            }
-            val id = installer.createSession(params)
-            installer.openSession(id).use { s ->
-                f.inputStream().use { inp -> s.openWrite(a.file, 0, f.length()).use { out -> inp.copyTo(out); s.fsync(out) } }
-                val pi = PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallResultReceiver::class.java).putExtra(EXTRA_PKG, a.pkg),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-                s.commit(pi.intentSender)
-            }
-        } catch (e: Exception) { fail(ctx, a.pkg, e.message ?: "Couldn't start the install") }
+        // Copying a large APK into the session and fsync'ing it can take seconds: never on the main thread.
+        worker.execute {
+            val failure = runCatching {
+                val installer = pm.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    setAppPackageName(a.pkg)
+                    // Skips Android's prompt only where it allows that (apps this Updater installed itself, Android 12+).
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                val id = installer.createSession(params)
+                installer.openSession(id).use { s ->
+                    f.inputStream().use { inp -> s.openWrite(a.file, 0, f.length()).use { out -> inp.copyTo(out); s.fsync(out) } }
+                    val pi = PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallResultReceiver::class.java).putExtra(EXTRA_PKG, a.pkg),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                    s.commit(pi.intentSender)
+                }
+            }.exceptionOrNull()
+            if (failure != null) main.post { fail(ctx, a.pkg, failure.message ?: "Couldn't start the install") }
+        }
     }
 
     /** From [InstallResultReceiver]. */
@@ -220,16 +244,35 @@ object Updater {
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 update(pkg) { it.copy(phase = Phase.CONFIRM) }
-                confirm?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                showConfirm(ctx, pkg, confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> {
+                Notices.cancelConfirm(ctx)
                 update(pkg) { it.copy(phase = Phase.DONE, progress = 1f) }
                 File(ctx.cacheDir, "updates").listFiles()?.forEach { it.delete() }
                 next(ctx, queue.drop(1))
             }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> fail(ctx, pkg, "Install cancelled.")
-            else -> fail(ctx, pkg, message ?: "Android couldn't install it (error $status).")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> { Notices.cancelConfirm(ctx); fail(ctx, pkg, "Install cancelled.") }
+            else -> { Notices.cancelConfirm(ctx); fail(ctx, pkg, message ?: "Android couldn't install it (error $status).") }
         }
+    }
+
+    /**
+     * Shows Android's install confirmation. Starting the confirmation activity from the background is
+     * blocked, so when the screen isn't in front we post a tap-to-confirm notification; if that isn't
+     * possible either, the item fails (retryable) instead of sitting in CONFIRM forever.
+     */
+    private fun showConfirm(ctx: Context, pkg: String, confirm: Intent?) {
+        if (confirm == null) { fail(ctx, pkg, "Android didn't show the install prompt. Try again."); return }
+        val canNotify = Notices.canNotify(ctx)
+        val route = UpdateRules.confirmRoute(screenVisible, canNotify)
+        val launched = route == UpdateRules.ConfirmRoute.LAUNCH &&
+            runCatching { ctx.startActivity(Intent(confirm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        if (launched) { Notices.cancelConfirm(ctx); return }
+        val appName = (state as? State.Available)?.items?.firstOrNull { it.update.app.pkg == pkg }?.update?.app?.name ?: "the update"
+        val triedNotification = route == UpdateRules.ConfirmRoute.NOTIFY || route == UpdateRules.ConfirmRoute.LAUNCH
+        val notified = triedNotification && canNotify && Notices.confirmInstall(ctx, appName, confirm)
+        if (!notified) fail(ctx, pkg, "Android didn't show the install prompt. Open the app and try again.")
     }
 
     /** The installed app was signed with another key: Android would refuse the update, so don't offer to retry. */
@@ -244,10 +287,14 @@ object Updater {
 
     private fun finished(ctx: Context) {
         val av = state as? State.Available ?: return
-        val left = av.items.count { it.actionable }
-        UPrefs.setAvailable(ctx, left, av.release.version)
-        PendingFile.write(ctx, av.items.filter { it.phase != Phase.DONE }.map { it.update.app })
-        if (left == 0) set(State.UpToDate(System.currentTimeMillis(), av.release.version))
+        val done = av.items.map { it.phase == Phase.DONE }
+        val actionable = av.items.map { it.actionable }
+        // Count every update that isn't installed yet, so a failed install (e.g. KeyMismatch) doesn't read as "up to date".
+        UPrefs.setAvailable(ctx, UpdateRules.remaining(done), av.release.version)
+        // Advertise only what can still be installed; a dead-end failure (KeyMismatch) is not "update available".
+        PendingFile.write(ctx, UpdateRules.advertised(done, actionable).map { av.items[it].update.app })
+        // Only an all-installed run becomes "Up to date"; until then the screen keeps the failed item and its message.
+        if (UpdateRules.allInstalled(done)) set(State.UpToDate(System.currentTimeMillis(), av.release.version))
         UpdaterModule.instance?.refreshTile()
     }
 
@@ -264,5 +311,5 @@ object Updater {
     fun showForTest(s: State) = set(s)
 
     /** Tests only. */
-    fun resetForTest() { set(State.Idle); queue = emptyList(); listeners.clear() }
+    fun resetForTest() { set(State.Idle); queue = emptyList(); listeners.clear(); waiters.clear(); screenVisible = false }
 }

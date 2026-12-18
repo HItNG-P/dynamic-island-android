@@ -59,13 +59,13 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
                     val dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice
                     val name = try { dev?.name } catch (e: SecurityException) { null }
                     lastBtName = name; lastBtAt = System.currentTimeMillis()
-                    val level = btBattery(dev)
-                    showBt(name, level)
+                    // EarbudsMonitor shows the richer earbuds card (name, battery, call state) when enabled.
+                    if (!prefs.earbuds) showBt(name, btBattery(dev))
                 }
                 ACTION_BT_BATTERY -> {
                     // Earbuds often report battery a moment after connecting: update the glimpse if it's recent.
                     val level = i.getIntExtra(EXTRA_BT_BATTERY, -1)
-                    if (level >= 0 && System.currentTimeMillis() - lastBtAt < 15_000) showBt(lastBtName, level)
+                    if (!prefs.earbuds && level >= 0 && System.currentTimeMillis() - lastBtAt < 15_000) showBt(lastBtName, level)
                 }
                 Intent.ACTION_USER_PRESENT -> if (prefs.unlockAnim) {
                     show("Unlocked", "Welcome back", "", R.drawable.ic_lock_open, Colors.GREEN, 1300)

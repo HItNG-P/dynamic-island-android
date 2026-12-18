@@ -1,9 +1,11 @@
 # Roadmap
 
-Dynamic Island grows as a **small core app plus optional add-on modules**. Each module is its own app with its own permissions, so you only grant what you install, and the core stays offline and low-permission.
+Dynamic Island ships as **one app**: since 3.0 the official modules are built into the same APK (each in its own private process), while third-party add-on modules remain supported for anyone who wants to extend it.
 
 | Phase | Version | Scope | Status |
 |---|---|---|---|
+| 7. One APK & fixes | 3.0 | **All official modules built in** (AI Engine, Meeting Notes, Speech Pack, Screen Recorder, Weather & AQI, Scanner, Calendar, Automation Bridge, Updater, Gemini Nano) — single APK, no module installs; **Accessibility protection**, **earbuds (AirPods/Xiaomi) battery + in-call**, **Mark read for every notification**, **Location/Airplane/Hotspot/Cast/Data saver/Battery saver + System Monitor** tools, **Google Search + AI shortcuts**; all reported high-to-low bugs fixed; Inbox history and the current UI kept | 🚧 this release (source changes done; build verification pending tooling) |
+
 | 1. Foundation & Inbox | 1.4 | Customisable, paged **Island tools** (25+ built-in tools + any app); **Notification Inbox** (encrypted, kept until cleared, search/filters/OTP copy); **duplicate pop-up controls** (system pop-up guide, opt-in "move to island", peek de-duplication); unit tests | ✅ shipped |
 | 2. Module platform | 1.5 | Module SDK (AIDL + declarative island cards), discovery, **Modules** screen with per-module approval, signature verification supporting **approved third-party developers** (`signature\|knownSigner` allow-list + certificate pinning + developer mode), first modules: **Automation Bridge** (Tasker/MacroDroid/adb) and **Calendar** | ✅ shipped |
 | 3. Voice (English) | 1.6 | **Meeting Notes** module: record from the island, live on-device English transcript (Moonshine streaming, Small or Tiny model, one-time download), island REC timer with live captions + Pause/Stop, timestamped transcript with playback, rule-based "possible action items", share/copy. SDK: tools and card buttons can open a module screen (needed to start the mic) | ✅ shipped |

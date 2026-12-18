@@ -6,7 +6,7 @@
 <title>Dynamic Island for Android: open source, private</title>
 <meta name="description" content="An open-source, privacy-first Dynamic Island for any Android 12+ phone. Music, calls, timers, message previews with quick reply, live scores, payments and more. Invisible at rest.">
 <meta property="og:title" content="Dynamic Island for Android">
-<meta property="og:description" content="Open-source, no internet permission, works on Xiaomi, Samsung, OnePlus, vivo, Pixel and more.">
+<meta property="og:description" content="Open-source, one APK with every feature built in, no ads or tracking. Works on Xiaomi, Samsung, OnePlus, vivo, Pixel and more.">
 <meta property="og:image" content="https://ajitpal.github.io/dynamic-island-android/screenshots/04-message-preview.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -124,12 +124,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 
 <header><div class="wrap">
   <h1>The <span>Dynamic Island</span><br>for every Android phone.</h1>
-  <p class="lead">Music, calls, timers, message previews with quick reply, live scores, deliveries and payments, right around your camera. At rest it shrinks into the camera hole and disappears. Open source, with no internet permission.</p>
+  <p class="lead">Music, calls, timers, message previews with quick reply, live scores, deliveries and payments, right around your camera. At rest it shrinks into the camera hole and disappears. Open source, one APK with every feature built in, no ads or tracking.</p>
   <div class="cta">
     <a class="btn pri" href="https://github.com/ajitpal/dynamic-island-android/releases/latest">⬇ Download APK</a>
     <a class="btn" href="https://github.com/ajitpal/dynamic-island-android">View source</a>
   </div>
-  <div class="badges"><span>Android 12+</span><span>~2.5 MB</span><span>No ads · no tracking</span><span>MIT licensed</span></div>
+  <div class="badges"><span>Android 12+</span><span>One APK · everything built in</span><span>No ads · no tracking</span><span>MIT licensed</span></div>
 
   <div class="stage" aria-label="Animated demo of the island"><div class="cam"></div><div class="isl" id="isl">
     <div class="c" id="c-music"><span class="dot" style="background:linear-gradient(135deg,#ff375f,#ff9f0a)"></span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
@@ -144,6 +144,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   <p class="sec-lead">Built from Apple's Dynamic Island and Android 16 Live Updates, with features neither has.</p>
 <!-- GEN:features -->
   <div class="grid">
+    <div class="card"><div class="ic">📦</div><h3>One APK, everything built in</h3><p>All official modules ship inside the app: AI Engine (on-device LLM), Meeting Notes + Speech Pack, Screen Recorder, Weather &amp; AQI, Scanner, Calendar, Automation Bridge, Updater and Gemini Nano — no add-on APKs to install. Third-party modules stay supported.</p></div>
+    <div class="card"><div class="ic">🖥️</div><h3>System Monitor</h3><p>A toolbox panel with live CPU, RAM, battery level/current/temperature and running apps (Usage Access optional), refreshed every second.</p></div>
+    <div class="card"><div class="ic">🎧</div><h3>Earbuds &amp; calls</h3><p>AirPods, Xiaomi/Redmi Buds and other Bluetooth audio: battery when the earbuds report it, plus an &quot;On call&quot; card when a call runs through them.</p></div>
+    <div class="card"><div class="ic">✅</div><h3>Mark read anywhere</h3><p>Every clearable notification gets a Mark read action (the app&#x27;s own read action when it has one, otherwise dismiss); the Inbox history is kept and only its read flag changes.</p></div>
+    <div class="card"><div class="ic">📺</div><h3>Cast and quick switches</h3><p>Toolbox shortcuts for Location, Airplane mode, Hotspot, Cast, Data saver and Battery saver; a Cast card appears while casting, with system Cast routes and settings.</p></div>
+    <div class="card"><div class="ic">🔎</div><h3>Search &amp; AI shortcuts</h3><p>Search Google from the island, or jump to Gemini, ChatGPT, Perplexity, Claude, DeepSeek, Qwen, Kimi, Doubao and Ernie (app if installed, else the website).</p></div>
+    <div class="card"><div class="ic">🔋</div><h3>Accessibility protection</h3><p>Some battery savers switch Accessibility off; a 15-minute watchdog posts a one-tap &quot;turn it back on&quot; notification (Android decides — the app can&#x27;t override it).</p></div>
+    <div class="card"><div class="ic">⬇️</div><h3>One-tap updates</h3><p>The built-in Updater checks GitHub Releases once a day and installs the single APK after your confirmation; modules update with the app.</p></div>
     <div class="card"><div class="ic">🫥</div><h3>Invisible at rest</h3><p>Shrinks to exactly your camera hole, with a calibrate mode for a pixel-perfect fit.</p></div>
     <div class="card"><div class="ic">🎵</div><h3>Now playing</h3><p>Any music or video app: artwork colour, animated bars, seek progress, play/pause/skip.</p></div>
     <div class="card"><div class="ic">💬</div><h3>Preview, then decide</h3><p>Tap to read the full notification in the island; quick reply inline (with ✨ suggested replies), or open the app.</p></div>
@@ -168,22 +176,22 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 </div></section>
 
 <section id="modules"><div class="wrap">
-  <h2>Add only what you need.</h2>
-  <p class="sec-lead">Modules are small add-on apps with their own permissions. Install one and its shortcuts appear in the island and on the app's Modules tab. The island itself never gets new permissions.</p>
+  <h2>Everything is built in.</h2>
+  <p class="sec-lead">Since 3.0 the official features ship inside the one APK, each in its own private process. They appear as <b>Built-in</b> in the app's Modules tab: turn one off or on, with nothing to install, uninstall or update separately. Third-party modules are still supported — separate apps with their own permissions.</p>
 <!-- GEN:modules -->
   <div class="grid">
-    <div class="card mod"><div class="ic">🎙</div><h3>Meeting Notes <small>v1.4.0</small></h3><p>Record a meeting from the island or import an audio file: REC timer, live captions, on-device transcript in English, Hindi or Hinglish, playback, AI notes (summary, decisions, action items) and Ask about this meeting.</p><div class="links"><span>Record meeting</span><span>Import audio</span><span>Recordings</span><span>Ask last meeting</span></div><p class="perm">Permissions: Microphone, Notifications, Internet (one-time model download)</p></div>
-    <div class="card mod"><div class="ic">🗣</div><h3>Speech Pack <small>v1.0.0</small></h3><p>Hindi and Hinglish speech-to-text on your phone (Meta&#x27;s Omnilingual ASR) for Meeting Notes, when the phone&#x27;s own speech recognition can&#x27;t do Hindi offline. Hindi in Devanagari, English words in Latin letters. Offline after a one-time download.</p><div class="links"><span>Speech Pack</span><span>Try it on an audio file</span></div><p class="perm">Permissions: Notifications, Internet (model download only)</p></div>
-    <div class="card mod"><div class="ic">✨</div><h3>AI Engine <small>v1.3.0</small></h3><p>A small language model on your phone (Qwen3 or Gemma 4 via LiteRT-LM, or Gemini Nano where available) for meeting notes, Catch me up and reply suggestions. Offline after a one-time download.</p><div class="links"><span>AI Engine</span><span>Try AI</span></div><p class="perm">Permissions: Notifications, Internet (model download only)</p></div>
-    <div class="card mod"><div class="ic">📅</div><h3>Calendar <small>v1.1.0</small></h3><p>Next meeting countdown, a pop-up 5 minutes before with one-tap Join (Meet, Zoom, Teams, Webex), progress while it runs.</p><div class="links"><span>Next meeting</span><span>Open (settings)</span></div><p class="perm">Permissions: Calendar</p></div>
-    <div class="card mod"><div class="ic">🔗</div><h3>Automation Bridge <small>v1.1.0</small></h3><p>Tasker, MacroDroid or adb can show cards and tools in the island, protected by a secret key.</p><div class="links"><span>Two automation tools you name</span><span>Open (settings)</span></div><p class="perm">Permissions: None</p></div>
-    <div class="card mod"><div class="ic">⏺️</div><h3>Screen Recorder <small>v1.0.0</small></h3><p>Record your screen from the island: 3-2-1 countdown, red REC timer with Pause and Stop, sound from the microphone, the phone or both, then Play or Share. Saved to Movies › Dynamic Island, never uploaded.</p><div class="links"><span>Record screen</span><span>Recordings</span></div><p class="perm">Permissions: Microphone (only for sound), Notifications</p></div>
-    <div class="card mod"><div class="ic">🌤️</div><h3>Weather &amp; AQI <small>v1.0.0</small></h3><p>The weather and India&#x27;s air quality index (CPCB scale) in your island: a tile, an optional always-on temperature and AQI, and alerts before rain and when the air turns poor. Data from Open-Meteo; location only while you look.</p><div class="links"><span>Weather</span><span>Forecast &amp; AQI</span></div><p class="perm">Permissions: Internet (Open-Meteo only), Approximate location (optional, only while open)</p></div>
-    <div class="card mod"><div class="ic">🔳</div><h3>Scanner <small>v1.0.0</small></h3><p>Scan QR codes and barcodes from the island: open links, join Wi-Fi, pay with UPI (the payee is shown first), call, email or add contacts. Scan documents into one straightened PDF in Color, Grayscale or Black &amp; White. Read on your phone, no Google ML Kit, no internet.</p><div class="links"><span>Scan Code</span><span>Scan Document</span><span>Scans</span></div><p class="perm">Permissions: Camera (only while scanning)</p></div>
-    <div class="card mod"><div class="ic">⬇️</div><h3>Updater <small>v1.2.0</small></h3><p>Keeps the island and every module up to date from GitHub Releases: checks once a day, shows what&#x27;s new, and installs only after you tap Update and confirm. Also brings new listings to Modules → Get more between releases (signed catalogue). Off in Modules means no checks at all.</p><div class="links"><span>Software Update</span></div><p class="perm">Permissions: Internet (GitHub and the project website only), Install apps (you confirm each), Notifications</p></div>
+    <div class="card mod"><div class="ic">🎙</div><h3>Meeting Notes <small>built-in</small></h3><p>Record a meeting from the island or import an audio file: REC timer, live captions, on-device transcript in English, Hindi or Hinglish, playback, AI notes (summary, decisions, action items) and Ask about this meeting.</p><div class="links"><span>Record meeting</span><span>Import audio</span><span>Recordings</span><span>Ask last meeting</span></div><p class="perm">Permissions: Microphone, Notifications, Internet (one-time model download)</p></div>
+    <div class="card mod"><div class="ic">🗣</div><h3>Speech Pack <small>built-in</small></h3><p>Hindi and Hinglish speech-to-text on your phone (Meta&#x27;s Omnilingual ASR) for Meeting Notes, when the phone&#x27;s own speech recognition can&#x27;t do Hindi offline. Hindi in Devanagari, English words in Latin letters. Offline after a one-time download.</p><div class="links"><span>Speech Pack</span><span>Try it on an audio file</span></div><p class="perm">Permissions: Notifications, Internet (model download only)</p></div>
+    <div class="card mod"><div class="ic">✨</div><h3>AI Engine <small>built-in</small></h3><p>A small language model on your phone (Qwen3 or Gemma 4 via LiteRT-LM, or Gemini Nano where available) for meeting notes, Catch me up and reply suggestions. Offline after a one-time download.</p><div class="links"><span>AI Engine</span><span>Try AI</span></div><p class="perm">Permissions: Notifications, Internet (model download only)</p></div>
+    <div class="card mod"><div class="ic">📅</div><h3>Calendar <small>built-in</small></h3><p>Next meeting countdown, a pop-up 5 minutes before with one-tap Join (Meet, Zoom, Teams, Webex), progress while it runs.</p><div class="links"><span>Next meeting</span><span>Open (settings)</span></div><p class="perm">Permissions: Calendar</p></div>
+    <div class="card mod"><div class="ic">🔗</div><h3>Automation Bridge <small>built-in</small></h3><p>Tasker, MacroDroid or adb can show cards and tools in the island, protected by a secret key. Outbound tool/event broadcasts go only to the receiving app you choose in its settings.</p><div class="links"><span>Two automation tools you name</span><span>Open (settings)</span></div><p class="perm">Permissions: None</p></div>
+    <div class="card mod"><div class="ic">⏺️</div><h3>Screen Recorder <small>built-in</small></h3><p>Record your screen from the island: 3-2-1 countdown, red REC timer with Pause and Stop, sound from the microphone, the phone or both, then Play or Share. Saved to Movies › Dynamic Island, never uploaded.</p><div class="links"><span>Record screen</span><span>Recordings</span></div><p class="perm">Permissions: Microphone (only for sound), Notifications</p></div>
+    <div class="card mod"><div class="ic">🌤️</div><h3>Weather &amp; AQI <small>built-in</small></h3><p>The weather and India&#x27;s air quality index (CPCB scale) in your island: a tile, an optional always-on temperature and AQI, and alerts before rain and when the air turns poor. Data from Open-Meteo; location only while you look.</p><div class="links"><span>Weather</span><span>Forecast &amp; AQI</span></div><p class="perm">Permissions: Internet (Open-Meteo only), Approximate location (optional, only while open)</p></div>
+    <div class="card mod"><div class="ic">🔳</div><h3>Scanner <small>built-in</small></h3><p>Scan QR codes and barcodes from the island: open links, join Wi-Fi, pay with UPI (the payee is shown first), call, email or add contacts. Scan documents into one straightened PDF in Color, Grayscale or Black &amp; White. Read on your phone, no Google ML Kit; the scanner makes no network calls.</p><div class="links"><span>Scan Code</span><span>Scan Document</span><span>Scans</span></div><p class="perm">Permissions: Camera (only while scanning)</p></div>
+    <div class="card mod"><div class="ic">⬇️</div><h3>Updater <small>built-in</small></h3><p>Keeps Dynamic Island up to date from GitHub Releases: checks once a day, shows what&#x27;s new, and installs only after you tap Update and confirm. Also refreshes the signed module catalogue between releases. Off in Modules means no checks at all.</p><div class="links"><span>Software Update</span></div><p class="perm">Permissions: Internet (GitHub and the project website only), Install apps (you confirm each), Notifications</p></div>
   </div>
 <!-- /GEN:modules -->
-  <p class="note">Browse every listed module, including ones from other developers, in the <a href="sdk/catalogue.html">module catalogue</a>. Build your own: <a href="sdk/index.html">module SDK</a> · <a href="sdk/modules.html">guide</a> · with an AI coding agent: <a href="sdk/agents.html">agent guide</a> · <a href="sdk/api/index.html">API reference</a>.</p>
+  <p class="note">Browse the built-in features and any reviewed third-party modules in the <a href="sdk/catalogue.html">catalogue</a>. Build your own: <a href="sdk/index.html">module SDK</a> · <a href="sdk/modules.html">guide</a> · with an AI coding agent: <a href="sdk/agents.html">agent guide</a> · <a href="sdk/api/index.html">API reference</a>.</p>
 </div></section>
 
 <section id="ai"><div class="wrap">
@@ -195,7 +203,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
     <div class="card"><div class="ic">💬</div><h3>Ask about a meeting</h3><p>"What did we decide about the budget?" Answers cite timestamps you can tap to hear that moment.</p></div>
     <div class="card"><div class="ic">📥</div><h3>Catch me up</h3><p>One tap in the island or the Inbox summarises unread notifications. One-time codes are masked first.</p></div>
     <div class="card"><div class="ic">🧠</div><h3>Your choice of model</h3><p>Qwen3 0.6B, Qwen3 1.7B or Gemma 4 E2B, downloaded once and checksum-verified. Gemini Nano is used where the phone has it.</p></div>
-    <div class="card"><div class="ic">🔒</div><h3>Opt-in and offline</h3><p>Smart Inbox is off until you turn it on. The island app still has no internet permission.</p></div>
+    <div class="card"><div class="ic">🔒</div><h3>Opt-in and on-device</h3><p>Smart Inbox is off until you turn it on. When on, the text goes only to the on-device AI Engine; models download once, then notes, Catch me up and replies run offline.</p></div>
   </div>
 </div></section>
 
@@ -256,10 +264,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   <h2>Install in two minutes</h2>
   <p class="sec-lead">Works on Xiaomi / Redmi / POCO, Samsung, OnePlus, OPPO, realme, vivo, iQOO, Motorola, Nothing, Pixel and other Android 12+ phones.</p>
   <ol class="steps">
-    <li><b>Download the APK</b> from <a href="https://github.com/ajitpal/dynamic-island-android/releases/latest">Releases</a> and open it, or <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.ajit.dynamicisland%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fajitpal%2Fdynamic-island-android%22%2C%22author%22%3A%22ajitpal%22%2C%22name%22%3A%22Dynamic%20Island%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EDynamicIsland-v.%2A%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D">add it to Obtainium</a> to install and update it straight from GitHub Releases. If Play Protect warns about an unknown developer, tap <i>More details → Install anyway</i>.</li>
+    <li><b>Download the APK</b> from <a href="https://github.com/ajitpal/dynamic-island-android/releases/latest">Releases</a> and open it, or <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.ajit.dynamicisland%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fajitpal%2Fdynamic-island-android%22%2C%22author%22%3A%22ajitpal%22%2C%22name%22%3A%22Dynamic%20Island%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EDynamicIsland-v.%2A%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D">add it to Obtainium</a> to install and update it straight from GitHub Releases. There is one APK and everything is included. If Play Protect warns about an unknown developer, tap <i>More details → Install anyway</i>.</li>
     <li><b>Allow restricted settings</b> (Android 13+): try the Notification-access toggle once, then go to <i>App info → ⋮ → Allow restricted settings</i>.
       <pre>adb shell appops set com.ajit.dynamicisland ACCESS_RESTRICTED_SETTINGS allow</pre><span class="note">No menu option? Use the command above from a computer.</span></li>
-    <li><b>Turn on</b> Notification access and the Accessibility service from the app's first screen.</li>
+    <li><b>Turn on</b> Notification access and the Accessibility service from the app's first screen. Allow <i>Nearby devices</i> there if you want earbuds battery; camera, microphone, calendar, location and notifications are asked when you first use those features.</li>
     <li><b>Keep it running:</b> the app detects your brand and shows the right battery and autostart switches.</li>
     <li><b>Calibrate</b> (optional): turn on Calibrate, then line the red circle up with your camera. Done.</li>
   </ol>
@@ -267,22 +275,32 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 </div></section>
 
 <section id="privacy"><div class="wrap">
-  <h2>Private by construction</h2>
-  <p class="sec-lead">The app doesn't even request internet access, so it can't send anything anywhere.</p>
+  <h2>Private by design</h2>
+  <p class="sec-lead">No ads, no analytics, no trackers, no accounts. The network is used only by features you turn on — model downloads, weather, update checks and the signed module catalogue — and only when they are used. Notifications, Inbox, recordings, scans, calendar and settings stay on your phone.</p>
   <div class="tw"><table>
     <tr><th>Permission</th><th>Used for</th></tr>
-    <tr><td>Notification access</td><td>Showing notifications and media in the island, quick reply, playback control: on-device only</td></tr>
+    <tr><td>Notification access</td><td>Showing notifications and media in the island, quick reply, playback control and Mark read: on-device only</td></tr>
     <tr><td>Accessibility service</td><td>Drawing over the status bar and lock screen; knowing which app is open. Screen content is <b>not</b> readable (<code>canRetrieveWindowContent=false</code>).</td></tr>
-    <tr><td>Bluetooth (optional)</td><td>Your earbuds' name</td></tr>
-    <tr><td>Internet</td><td><b>Not requested</b></td></tr>
+    <tr><td>Internet, network state</td><td>Features you turn on only: AI/speech model downloads, weather from Open-Meteo, update checks/downloads from GitHub, the signed module catalogue. No ads, analytics or tracking.</td></tr>
+    <tr><td>Camera</td><td>Scanner, only while a scan screen is open</td></tr>
+    <tr><td>Microphone</td><td>Meeting Notes while recording; Screen Recorder when you choose a sound option</td></tr>
+    <tr><td>Calendar</td><td>Next meeting and its Join pop-up</td></tr>
+    <tr><td>Approximate location (optional)</td><td>Weather, only while its screen is open</td></tr>
+    <tr><td>Bluetooth (optional)</td><td>Earbuds name and battery; in-call state from Android's audio mode</td></tr>
+    <tr><td>Usage access (optional)</td><td>System Monitor's running-apps list, only if you grant it</td></tr>
+    <tr><td>Notifications</td><td>Update and download progress, recordings, the Accessibility protection notice</td></tr>
+    <tr><td>Install apps</td><td>Built-in Updater only; you confirm every update, and only release-key signed builds are accepted</td></tr>
   </table></div>
+  <p class="note">Full policy: <a href="https://github.com/ajitpal/dynamic-island-android/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
 </div></section>
 
 <section id="faq"><div class="wrap">
   <h2>FAQ</h2>
   <details><summary>Why isn't it on the Play Store?</summary><p>Not yet. The project is new and open source. Install the signed APK from GitHub Releases or build it yourself.</p></details>
+  <details><summary>Does it use the internet?</summary><p>Only for features you turn on: downloading AI and speech models, weather, update checks and downloads, and the signed module catalogue. There are no ads, analytics or tracking. Notifications, the Inbox, timers, quick switches, earbuds and the calendar work offline.</p></details>
+  <details><summary>Where are the modules?</summary><p>Since 3.0 every official feature is built into the one APK. You'll find them in the Modules tab as <b>Built-in</b>: turn one off or on, with nothing to install or update separately. Third-party modules can still be added as separate apps.</p></details>
   <details><summary>Why does it need Accessibility?</summary><p>It's the only way for a normal app to draw above the status bar and lock screen. The service listens only to "which window is on screen" events and can't read screen content.</p></details>
-  <details><summary>Does it drain the battery?</summary><p>It's event-driven: it reacts to notifications and system broadcasts, and animates only while something changes. Nothing polls in the background.</p></details>
+  <details><summary>Does it drain the battery?</summary><p>It's event-driven: it reacts to notifications and system broadcasts, and animates only while something changes. The only periodic work is the updater's daily check, the 15-minute Accessibility watchdog and Weather's 30-minute refresh when you have it on.</p></details>
   <details><summary>My phone has a notch or a corner camera.</summary><p>It still works. Use the width/height and offset sliders to place it where you like.</p></details>
   <details><summary>It stops working after a while.</summary><p>Your phone's battery saver is stopping it. Follow the brand steps in the app (or <a href="https://dontkillmyapp.com">dontkillmyapp.com</a>).</p></details>
 </div></section>
@@ -290,7 +308,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 <footer><div class="wrap">
   <span>© 2026 <a href="https://github.com/ajitpal">Ajit Kumar Pal</a> · MIT License · Not affiliated with Apple or Google.</span>
 <!-- GEN:version -->
-  <span class="ver">Version 2.4.2</span>
+  <span class="ver">Version 3.0.0</span>
 <!-- /GEN:version -->
   <span><a href="https://github.com/ajitpal/dynamic-island-android">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="https://github.com/ajitpal/dynamic-island-android/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/ajitpal/dynamic-island-android/issues">Report an issue</a></span>
 </div></footer>

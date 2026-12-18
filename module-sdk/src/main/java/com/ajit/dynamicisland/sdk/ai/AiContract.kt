@@ -7,6 +7,14 @@ object AiContract {
     const val ENGINE_PACKAGE = "com.ajit.dynamicisland.module.ai"
     const val ACTION_ENGINE = "com.ajit.dynamicisland.action.AI_ENGINE"
 
+    /**
+     * Single-APK integration: the AI Engine ships inside the Dynamic Island app and runs in the
+     * ":ai" process of the same package. [AiClient] prefers these components when the host app is
+     * the caller, and still falls back to the external [ENGINE_PACKAGE] for old setups.
+     */
+    const val BUILT_IN_SERVICE = "com.ajit.dynamicisland.module.ai.AiEngineService"
+    const val BUILT_IN_ACTIVITY = "com.ajit.dynamicisland.module.ai.MainActivity"
+
     // ---- status() ----
     const val S_READY = "ready"              // Boolean: a model is downloaded and selected
     const val S_MODEL = "model"              // String: display name, e.g. "Qwen3 1.7B"

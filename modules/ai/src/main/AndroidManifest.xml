@@ -1,24 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only to download a model (Hugging Face). Prompts and answers never leave the phone. -->
+    <!-- Built into the Dynamic Island app (library). Network is only used to download a model. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application
-        android:name=".AiEngineApp"
-        android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="Island · AI Engine"
-        android:theme="@style/Theme.Module">
-
+    <application>
         <!-- Optional GPU support for LiteRT-LM. -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
-        <service android:name=".AiModule" android:exported="true" android:label="AI Engine">
+        <!-- Built-in module service: bound in-process by the host (same UID, separate :ai process). -->
+        <service android:name=".AiModule" android:exported="false" android:process=":ai" android:label="AI Engine">
             <intent-filter>
                 <action android:name="com.ajit.dynamicisland.action.MODULE" />
             </intent-filter>
@@ -28,32 +23,25 @@
             <meta-data android:name="com.ajit.dynamicisland.module.DEVELOPER" android:value="Ajit Kumar Pal" />
         </service>
 
-        <!-- Every call is checked in code: only apps signed with the Dynamic Island key can use it. -->
-        <service android:name=".AiEngineService" android:exported="true">
+        <!-- Engine bound by the host and Meeting Notes (same app UID; caller checks still run). -->
+        <service android:name=".AiEngineService" android:exported="false" android:process=":ai">
             <intent-filter>
                 <action android:name="com.ajit.dynamicisland.action.AI_ENGINE" />
             </intent-filter>
         </service>
 
         <!-- "Try AI" shortcut from the island (opens MainActivity at the Try it box). -->
-        <activity android:name=".TryActivity" android:exported="true"
-            android:permission="com.ajit.dynamicisland.permission.HOST"
+        <activity android:name=".TryActivity" android:exported="false" android:process=":ai"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />
 
-        <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".DownloadService" android:exported="false" android:process=":ai" android:foregroundServiceType="dataSync" />
 
-        <activity android:name=".MainActivity" android:exported="true" android:label="AI Engine" />
-
-        <!-- App-drawer entry. An alias (not the activity itself) so the island can hide the icon while
-             the module stays reachable from the island (IslandContract.LAUNCHER_ALIAS). -->
-        <activity-alias
-            android:name=".Launcher"
-            android:targetActivity=".MainActivity"
-            android:exported="true">
+        <activity android:name=".MainActivity" android:exported="false" android:process=":ai"
+            android:label="AI Engine" android:theme="@style/Theme.Module.Ai">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="com.ajit.dynamicisland.action.AI_ENGINE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity-alias>
+        </activity>
     </application>
 </manifest>

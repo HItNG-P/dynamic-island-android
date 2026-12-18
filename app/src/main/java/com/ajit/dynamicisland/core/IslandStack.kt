@@ -48,11 +48,11 @@ data class IslandStack<T>(val primary: T?, val bubble: T?, val hidden: Int, val 
         /** "+1", "+2"… for the circle's badge, or null when nothing is hidden. */
         fun badge(hidden: Int): String? = if (hidden > 0) "+$hidden" else null
 
-        /** TalkBack text for the circle. */
+        /** TalkBack text for the circle. There is a list to long-press whenever a circle is shown (2+ activities). */
         fun bubbleDescription(title: CharSequence, hidden: Int): String = buildString {
             append("Switch to ").append(title)
             if (hidden > 0) append(". ").append(hidden).append(if (hidden == 1) " more activity" else " more activities")
-                .append(". Touch and hold to see all")
+            append(". Touch and hold to see all")
         }
     }
 }

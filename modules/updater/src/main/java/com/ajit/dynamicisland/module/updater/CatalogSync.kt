@@ -93,9 +93,14 @@ class CatalogProvider : ContentProvider() {
 object PendingFile {
     const val NAME = "updates.json"
     fun write(ctx: Context, items: List<Release.App>) {
+        runCatching { CatalogSync.file(ctx, NAME).writeText(json(items)) }
+    }
+
+    /** The JSON the island's Modules tab reads. versionCode lets it compare builds instead of version names. */
+    fun json(items: List<Release.App>): String {
         val arr = org.json.JSONArray()
-        items.forEach { a -> arr.put(org.json.JSONObject().put("package", a.pkg).put("name", a.name).put("versionName", a.versionName)) }
-        runCatching { CatalogSync.file(ctx, NAME).writeText(arr.toString()) }
+        items.forEach { a -> arr.put(org.json.JSONObject().put("package", a.pkg).put("name", a.name).put("versionCode", a.versionCode).put("versionName", a.versionName)) }
+        return arr.toString()
     }
 }
 

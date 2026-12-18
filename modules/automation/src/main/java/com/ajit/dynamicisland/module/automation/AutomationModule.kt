@@ -14,10 +14,13 @@ import java.security.SecureRandom
 /**
  * Bridges automation apps to the island.
  *
- * In:  broadcast com.ajit.dynamicisland.automation.SHOW / REMOVE (explicit to this package) with extra
+ * In:  broadcast com.ajit.dynamicisland.automation.SHOW / REMOVE (to package com.ajit.dynamicisland,
+ *      class com.ajit.dynamicisland.module.automation.CommandReceiver) with extra
  *      "key" = your secret key. See SettingsActivity for every supported extra.
- * Out: broadcast com.ajit.dynamicisland.automation.TOOL (extra "tool") when an island tool is tapped,
- *      and com.ajit.dynamicisland.automation.EVENT (extras "card", "action", "input") for card buttons.
+ * Out: com.ajit.dynamicisland.automation.TOOL (extra "tool") when an island tool is tapped, and
+ *      com.ajit.dynamicisland.automation.EVENT (extras "card", "action", "input") for card buttons and
+ *      replies. Outbound events are sent only to the app chosen under "Where events go" in settings,
+ *      so other apps can't listen for typed reply text.
  */
 class AutomationModule : IslandModuleService() {
 
@@ -25,7 +28,7 @@ class AutomationModule : IslandModuleService() {
 
     override val tools: List<ModuleTool>
         get() = listOf(
-            ModuleTool("a", Store.label(this, "a"), R.drawable.ic_bolt),
+            ModuleTool("a", Store.label(this, "a"), R.drawable.ic_bolt_automation),
             ModuleTool("b", Store.label(this, "b"), R.drawable.ic_star),
         )
 
@@ -35,16 +38,41 @@ class AutomationModule : IslandModuleService() {
     }
 
     override fun onToolTapped(toolId: String) {
-        sendBroadcast(Intent(ACTION_TOOL).putExtra("tool", toolId))
+        val sent = sendEvent(ACTION_TOOL, Bundle().apply { putString("tool", toolId) })
         island.post(
-            IslandCard.Builder(this, "tool").title(Store.label(this, toolId)).text("Sent to your automation app")
-                .compact("Sent").icon(R.drawable.ic_check).accent(0xFF34C759.toInt()).style(IslandContract.STYLE_ALERT)
-                .expiresIn(2000).build()
+            IslandCard.Builder(this, "tool").title(Store.label(this, toolId))
+                .text(if (sent) "Sent to your automation app" else SETUP_HINT).compact(if (sent) "Sent" else "Set up")
+                .icon(if (sent) R.drawable.ic_check_automation else R.drawable.ic_bolt_automation)
+                .accent(if (sent) 0xFF34C759.toInt() else 0xFFFF9F0A.toInt()).style(IslandContract.STYLE_ALERT)
+                .apply { if (!sent) tapActivity(SettingsActivity::class.java) }
+                .expiresIn(if (sent) 2000 else 6000).build()
         )
     }
 
     override fun onAction(cardId: String, actionId: String, input: String?) {
-        sendBroadcast(Intent(ACTION_EVENT).putExtra("card", cardId).putExtra("action", actionId).putExtra("input", input))
+        val sent = sendEvent(ACTION_EVENT, Bundle().apply {
+            putString("card", cardId); putString("action", actionId); putString("input", input)
+        })
+        if (!sent) hintSetup()
+    }
+
+    /**
+     * Sends an event only to the automation app chosen in settings. An implicit broadcast would deliver
+     * typed reply text to any app that registered for the action.
+     */
+    private fun sendEvent(action: String, extras: Bundle): Boolean {
+        val target = Store.target(this) ?: return false
+        return runCatching { sendBroadcast(Intent(action).setPackage(target).putExtras(extras)); true }.getOrDefault(false)
+    }
+
+    /** Tells the person where to choose the app that should receive events. */
+    private fun hintSetup() {
+        island.post(
+            IslandCard.Builder(this, "info").title("Choose your automation app")
+                .text("Set it in Automation Bridge settings so replies and button taps reach your app")
+                .icon(R.drawable.ic_bolt_automation).accent(0xFFFF9F0A.toInt()).style(IslandContract.STYLE_ALERT)
+                .tapActivity(SettingsActivity::class.java).expiresIn(5000).build()
+        )
     }
 
     companion object {
@@ -52,10 +80,11 @@ class AutomationModule : IslandModuleService() {
         const val ACTION_REMOVE = "com.ajit.dynamicisland.automation.REMOVE"
         const val ACTION_TOOL = "com.ajit.dynamicisland.automation.TOOL"
         const val ACTION_EVENT = "com.ajit.dynamicisland.automation.EVENT"
+        private const val SETUP_HINT = "Choose your automation app in Automation Bridge settings"
         private val pending = ArrayList<Bundle>()
 
         private val ICONS = mapOf(
-            "bolt" to R.drawable.ic_bolt, "bell" to R.drawable.ic_bell, "check" to R.drawable.ic_check,
+            "bolt" to R.drawable.ic_bolt_automation, "bell" to R.drawable.ic_bell_automation, "check" to R.drawable.ic_check_automation,
             "home" to R.drawable.ic_home, "car" to R.drawable.ic_car, "timer" to R.drawable.ic_timer, "star" to R.drawable.ic_star,
         )
 
@@ -66,7 +95,7 @@ class AutomationModule : IslandModuleService() {
             val title = ex.getString("title") ?: return
             val b = IslandCard.Builder(m, ex.getString("id") ?: "auto")
                 .title(title).text(ex.getString("text")).compact(ex.getString("compact"))
-                .icon(ICONS[ex.getString("icon")] ?: R.drawable.ic_bolt)
+                .icon(ICONS[ex.getString("icon")] ?: R.drawable.ic_bolt_automation)
                 .accent(parseColor(ex.getString("accent")))
             when (ex.getString("style")) {
                 "alert" -> b.style(IslandContract.STYLE_ALERT)
@@ -113,6 +142,17 @@ object Store {
 
     fun label(c: Context, tool: String) = sp(c).getString("label_$tool", null) ?: if (tool == "a") "Automation A" else "Automation B"
     fun setLabel(c: Context, tool: String, v: String) = sp(c).edit().putString("label_$tool", v.take(18)).apply()
+
+    /** Package of the automation app that receives island events; null until the person chooses one. */
+    fun target(c: Context): String? = EventTarget.parse(sp(c).getString("target", null))
+
+    /** Saves the receiving app, or clears it (events off) when [pkg] isn't a valid package name. */
+    fun setTarget(c: Context, pkg: String?) {
+        val target = EventTarget.parse(pkg)
+        val e = sp(c).edit()
+        if (target == null) e.remove("target") else e.putString("target", target)
+        e.apply()
+    }
 
     /** Constant-time compare so the key can't be guessed by timing. */
     fun check(c: Context, given: String?): Boolean {

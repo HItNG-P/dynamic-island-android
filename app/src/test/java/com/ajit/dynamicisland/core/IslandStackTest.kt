@@ -63,7 +63,16 @@ class IslandStackTest {
     }
 
     @Test fun talkBackDescribesTheBadge() {
-        assertEquals("Switch to Rec", IslandStack.bubbleDescription("Rec", 0))
+        // hidden == 0 means exactly two activities: the circle still opens the list on long-press.
+        assertEquals("Switch to Rec. Touch and hold to see all", IslandStack.bubbleDescription("Rec", 0))
+        assertEquals("Switch to Rec. 1 more activity. Touch and hold to see all", IslandStack.bubbleDescription("Rec", 1))
         assertEquals("Switch to Rec. 2 more activities. Touch and hold to see all", IslandStack.bubbleDescription("Rec", 2))
+    }
+
+    @Test fun twoActivitiesStillMentionTheLongPressList() {
+        val s = arrange(listOf(A("a"), A("b")), null)
+        assertEquals(2, s.count); assertEquals(0, s.hidden)
+        assertEquals("b", s.bubble?.id)
+        assertEquals("Switch to b. Touch and hold to see all", IslandStack.bubbleDescription("b", s.hidden))
     }
 }

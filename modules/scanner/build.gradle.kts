@@ -1,43 +1,13 @@
-import java.util.Properties
-
 plugins {
-    id("com.android.application")
+    id("com.android.library")
     id("org.jetbrains.kotlin.android")
 }
 
-val keystoreProps = Properties().apply {
-    val f = rootProject.file("keystore.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-
+// Built into the main app as a library (single APK). Components run in their own process (:scanner).
 android {
     namespace = "com.ajit.dynamicisland.module.scanner"
     compileSdk = 35
-    defaultConfig {
-        applicationId = "com.ajit.dynamicisland.module.scanner"
-        minSdk = 31
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
-    }
-    signingConfigs {
-        create("release") {
-            if (keystoreProps.isNotEmpty()) {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
-            }
-        }
-    }
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = if (keystoreProps.isNotEmpty()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
-        }
-    }
+    defaultConfig { minSdk = 31 }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->

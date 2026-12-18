@@ -9,7 +9,7 @@ import com.ajit.dynamicisland.sdk.SignedCatalog
  *
  * Two sources, newest wins:
  *  1. **Bundled** `assets/catalog.json`, generated from the files in catalog/modules by tools/gen_catalog.py.
- *     Always there; the island has no internet permission.
+ *     Official modules are now built into the app (marked builtIn); third-party listings can still appear here.
  *  2. **Live** (2.0): the Updater module downloads the catalogue signed with the Dynamic Island release
  *     key from the website and shares the files through a provider only this app can read. The island
  *     checks the signature against its own signing key and uses it only if its serial is newer, so a

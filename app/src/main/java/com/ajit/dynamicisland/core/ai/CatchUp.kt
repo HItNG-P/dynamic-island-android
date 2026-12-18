@@ -89,11 +89,17 @@ object CatchUp {
     private val listeners = mutableListOf<Listener>()
     private var runner: Runner? = null
     private var requestId: String? = null
+    /**
+     * Bumped for every run and every cancel. Loading threads and engine callbacks carry the value
+     * they started with and are ignored once it changes, so a slow old load or a late callback can
+     * never summarise, finish or free the gate for the run the person is looking at now.
+     */
+    @Volatile private var runId = 0L
     /** Fingerprint of the notifications behind the last summary, to reuse it when nothing changed. */
     private var lastKey: String? = null
     private var lastDone: State.Done? = null
 
-    var state: State = State.Idle
+    @Volatile var state: State = State.Idle
         private set
 
     val running get() = state is State.Working
@@ -122,7 +128,7 @@ object CatchUp {
             return Start.STARTED
         }
         if (!engineAvailable(app)) {
-            set(State.Failed(Reason.NO_ENGINE, "AI Engine Needed", "Install the AI Engine module to summarise your notifications on this phone."))
+            set(State.Failed(Reason.NO_ENGINE, "AI Engine Needed", "Open the built-in AI Engine and download a model to summarise your notifications on this phone."))
             return Start.STARTED
         }
         if (!AiGate.tryAcquire(LABEL)) {
@@ -130,26 +136,30 @@ object CatchUp {
             return Start.BLOCKED
         }
         val startedAt = SystemClock.elapsedRealtime()
+        val my = ++runId
         set(State.Working(Step.INBOX, 0, startedAt))
         Thread {
             val entries = try { loadEntries(app) } catch (e: Exception) { emptyList() }
-            main.post { if (state is State.Working) summarise(app, entries, startedAt) }
+            main.post { if (runId == my && state is State.Working) summarise(app, entries, startedAt, my) }
         }.start()
         return Start.STARTED
     }
 
-    private fun summarise(ctx: Context, entries: List<InboxEntry>, startedAt: Long) {
-        if (entries.isEmpty()) { finish(State.Empty); return }
+    private fun summarise(ctx: Context, entries: List<InboxEntry>, startedAt: Long, my: Long) {
+        if (runId != my) return
+        if (entries.isEmpty()) { finish(my, State.Empty); return }
         val key = entries.joinToString(",") { "${it.id}:${it.read}" }
         val prev = lastDone
-        if (key == lastKey && prev != null) { finish(prev.copy(unchanged = true)); return }
+        if (key == lastKey && prev != null) { finish(my, prev.copy(unchanged = true)); return }
         val r = runnerFactory(ctx).also { runner = it }
         val n = entries.size
         var model: String? = null
         set(State.Working(Step.READING, n, startedAt))
-        requestId = r.generate(
+        if (runId != my) return // a listener cancelled while the state was announced
+        val id = r.generate(
             SmartInbox.DIGEST_SYSTEM, SmartInbox.digestPrompt(entries), SmartInbox.DIGEST_TOKENS, 0.2f,
             onProgress = { p ->
+                if (runId != my) return@generate
                 val w = state as? State.Working ?: return@generate
                 model = p.getString(AiContract.P_MODEL) ?: model
                 val step = when (p.getString(AiContract.P_STAGE)) {
@@ -161,28 +171,34 @@ object CatchUp {
                 set(w.copy(step = step, model = model, ahead = p.getInt(AiContract.P_AHEAD, 0), busyWith = p.getString(AiContract.P_BUSY_WITH)))
             },
             onPartial = { t ->
+                if (runId != my) return@generate
                 val w = state as? State.Working ?: return@generate
                 if (t.isNotBlank()) set(w.copy(step = Step.WRITING, text = t))
             },
             onDone = { t ->
-                if (t.isBlank()) { finish(State.Failed(Reason.ERROR, "Couldn't Catch Up", "The AI Engine returned nothing. Try again.")); return@generate }
+                if (runId != my || state !is State.Working) return@generate
+                if (t.isBlank()) { finish(my, State.Failed(Reason.ERROR, "Couldn't Catch Up", "The AI Engine returned nothing. Try again.")); return@generate }
                 lastKey = key
                 val d = State.Done(t, n, System.currentTimeMillis(), model).also { lastDone = it }
-                finish(d)
+                finish(my, d)
             },
             onError = { code, msg ->
+                if (runId != my || state !is State.Working) return@generate
                 when (code) {
-                    AiContract.E_CANCELLED -> finish(State.Idle)
-                    AiContract.E_BUSY -> finish(State.Failed(Reason.BUSY, "AI Engine Is Busy", msg))
-                    AiContract.E_NO_MODEL -> finish(State.Failed(Reason.NO_MODEL, "No AI Model Yet", "Open AI Engine and download a model. After that, everything works offline."))
-                    AiContract.E_UNAVAILABLE -> finish(State.Failed(Reason.NO_ENGINE, "AI Engine Didn't Respond", msg))
-                    else -> finish(State.Failed(Reason.ERROR, "Couldn't Catch Up", msg))
+                    AiContract.E_CANCELLED -> finish(my, State.Idle)
+                    AiContract.E_BUSY -> finish(my, State.Failed(Reason.BUSY, "AI Engine Is Busy", msg))
+                    AiContract.E_NO_MODEL -> finish(my, State.Failed(Reason.NO_MODEL, "No AI Model Yet", "Open AI Engine and download a model. After that, everything works offline."))
+                    AiContract.E_UNAVAILABLE -> finish(my, State.Failed(Reason.NO_ENGINE, "AI Engine Didn't Respond", msg))
+                    else -> finish(my, State.Failed(Reason.ERROR, "Couldn't Catch Up", msg))
                 }
             },
         )
+        // A runner that answered synchronously has already finished this run; don't keep its id.
+        if (runner === r) requestId = id
     }
 
-    private fun finish(s: State) {
+    private fun finish(my: Long, s: State) {
+        if (runId != my || state !is State.Working) return
         requestId = null; runner = null
         AiGate.release(LABEL)
         set(s)
@@ -190,10 +206,17 @@ object CatchUp {
 
     /** Stop a running catch-up. Main thread. */
     fun cancel() {
+        val my = runId
         val id = requestId
         val r = runner
         if (id != null && r != null) r.cancel(id)
-        if (running) finish(State.Idle)
+        if (runId != my) return // a callback (or listener) already moved on to a newer run
+        runId = my + 1
+        if (running) {
+            requestId = null; runner = null
+            AiGate.release(LABEL)
+            set(State.Idle)
+        }
     }
 
     /** Forget the result (after "Done" or "Mark All as Read"). Main thread. */

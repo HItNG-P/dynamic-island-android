@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
         opts.add(hig.nav("Sound", R.drawable.ic_speaker, Hig.Tile.PINK, audio.short) { choose("sound") })
         opts.add(hig.nav("Quality", R.drawable.ic_hd, Hig.Tile.BLUE, Prefs.quality(this).label) { choose("quality") })
         opts.add(hig.nav("Frame Rate", R.drawable.ic_screen_rec, Hig.Tile.INDIGO, "${Prefs.fps(this)} fps") { choose("fps") })
-        opts.add(hig.toggle("3-Second Countdown", Prefs.countdown(this), null, R.drawable.ic_timer, Hig.Tile.ORANGE) { Prefs.setCountdown(this, it) })
+        opts.add(hig.toggle("3-Second Countdown", Prefs.countdown(this), null, R.drawable.ic_timer_screen, Hig.Tile.ORANGE) { Prefs.setCountdown(this, it) })
 
         recordings()
     }
@@ -147,7 +147,7 @@ class MainActivity : AppCompatActivity() {
     private fun item(r: Recordings.Item): View {
         val ago = DateUtils.getRelativeTimeSpanString(r.addedMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
         return hig.row(r.name.removeSuffix(".mp4"), "$ago · ${Plan.clock(r.durationMs)} · ${Formatter.formatShortFileSize(this, r.size)}",
-            hig.tile(R.drawable.ic_play, Hig.Tile.RED), chevron = true,
+            hig.tile(R.drawable.ic_play_screen, Hig.Tile.RED), chevron = true,
             onClick = { open(OpenActivity.PLAY, r) },
             onLongClick = { menu(r) })
     }

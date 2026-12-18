@@ -20,9 +20,14 @@ android {
         applicationId = "com.ajit.dynamicisland"
         minSdk = 31          // Android 12+ (Poco M8 ships with Android 15 / HyperOS)
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.4.2"
+        versionCode = 28
+        versionName = "3.0.0"
+        // Official modules are built into this APK. Their native runtimes (LiteRT-LM, Moonshine,
+        // ONNX Runtime) ship arm64-v8a only, matching what the module apps supported.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
+    // Native libraries are compressed in the APK (smaller download; Android extracts on install).
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     signingConfigs {
         create("release") {
@@ -65,12 +70,25 @@ android {
 
 dependencies {
     implementation(project(":module-sdk"))
+    // Built-in official modules (source-level integration: libraries compiled into this APK, each
+    // running in its own private process; see docs/plans/single-apk-integration.md).
+    implementation(project(":modules:ai"))
+    implementation(project(":modules:automation"))
+    implementation(project(":modules:calendar"))
+    implementation(project(":modules:scanner"))
+    implementation(project(":modules:screen"))
+    implementation(project(":modules:speech"))
+    implementation(project(":modules:updater"))
+    implementation(project(":modules:voice"))
+    implementation(project(":modules:weather"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    // Cast / media route discovery and the system route picker (F4).
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260719")
     testImplementation("org.robolectric:robolectric:4.17")

@@ -1,18 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The only permission this module needs. The Dynamic Island app itself never gets it. -->
+    <!-- Calendar access is requested at runtime from the Calendar screen; the host app now owns it. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
-    <application
-        android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="Island · Calendar"
-        android:theme="@style/Theme.Module">
-
+    <application>
         <service
             android:name=".CalendarModule"
-            android:exported="true"
+            android:exported="false"
+            android:process=":calendar"
             android:label="Calendar">
             <intent-filter>
                 <action android:name="com.ajit.dynamicisland.action.MODULE" />
@@ -23,18 +19,8 @@
             <meta-data android:name="com.ajit.dynamicisland.module.DEVELOPER" android:value="Ajit Kumar Pal" />
         </service>
 
-        <activity android:name=".SettingsActivity" android:exported="true" android:label="Island Calendar" />
-
-        <!-- App-drawer entry. An alias (not the activity itself) so the island can hide the icon while
-             the module stays reachable from the island (IslandContract.LAUNCHER_ALIAS). -->
-        <activity-alias
-            android:name=".Launcher"
-            android:targetActivity=".SettingsActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        <!-- Calendar used a bare Material theme before the merge; keep it as it was. -->
+        <activity android:name=".SettingsActivity" android:exported="false" android:process=":calendar"
+            android:label="Island Calendar" android:theme="@style/Theme.Module.Calendar" />
     </application>
 </manifest>

@@ -13,6 +13,7 @@ if out.exists():
 shutil.copytree(ROOT / "docs", out, ignore=shutil.ignore_patterns("*.md", "features.json"))
 
 REPO = "https://github.com/ajitpal/dynamic-island-android"
+APP_VERSION = re.search(r'versionName\s*=\s*"([^"]+)"', (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")).group(1)
 index = (out / "index.html").read_text(encoding="utf-8")
 style = re.search(r"<style>.*?</style>", index, re.S).group(0)
 
@@ -81,22 +82,26 @@ entries.sort(key=lambda e: (not e.get("firstParty", False), e["name"].lower()))
 cards = []
 for e in entries:
     perms = ", ".join(html.escape(p["name"].split(".")[-1].replace("_", " ").title()) for p in e["permissions"]) or "None"
-    who = "Dynamic Island" if e.get("firstParty") else "Reviewed third-party developer"
+    builtin = e.get("builtIn", False)
+    who = "Dynamic Island · built in" if builtin else ("Dynamic Island" if e.get("firstParty") else "Reviewed third-party developer")
     search = html.escape(" ".join([e["name"], e["summary"], e.get("developer", ""), perms]).lower())
+    action = ("Built into Dynamic Island " + html.escape(APP_VERSION) + " — no separate download" if builtin
+              else '<a href="' + html.escape(e["download"]) + '">Download</a>')
     cards.append(
         f'<div class="card mod" data-q="{search}"><div class="ic">{html.escape(e.get("icon", "🧩"))}</div>'
-        f'<h3>{html.escape(e["name"])} <small>{html.escape(e.get("version", ""))}</small></h3>'
+        f'<h3>{html.escape(e["name"])} <small>{"built-in" if builtin else html.escape(e.get("version", ""))}</small></h3>'
         f'<p>{html.escape(e["summary"])}</p><p class="perm"><b>{who}</b> · {html.escape(e.get("developer", ""))}</p>'
         f'<p class="perm">Permissions: {perms}</p><p class="perm">{html.escape(e["privacy"])}</p>'
-        f'<p class="perm"><a href="{html.escape(e["download"])}">Download</a> · <a href="{html.escape(e["repo"])}">Source</a> · '
-        f'Certificate <code>{e["certSha256"][:16]}…</code></p></div>')
+        f'<p class="perm">{action} · <a href="{html.escape(e["repo"])}">Source</a>' + ("" if builtin else f' · Certificate <code>{e["certSha256"][:16]}…</code>') + '</p></div>')
 body = (
-    f'<h1>Module catalogue</h1><p>{len(entries)} reviewed modules. Every listing is checked automatically (signature, permissions, package, no '
-    f'development flags) and by a maintainer. People with the Updater module see new listings in <b>Modules → Get more</b> within a day.</p>'
-    f'<p><input id="q" type="search" placeholder="Search modules" aria-label="Search modules" '
+    f'<h1>Catalogue</h1><p>Since 3.0 every official feature is <b>built into one Dynamic Island APK</b> — there is nothing to install separately. '
+    f'This page lists the built-in features ({sum(1 for e in entries if e.get("builtIn"))}) and any reviewed third-party modules '
+    f'({sum(1 for e in entries if not e.get("builtIn"))}). Third-party listings are checked automatically (signature, permissions, package) and by a maintainer; '
+    f'the Updater refreshes the signed catalogue between releases.</p>'
+    f'<p><input id="q" type="search" placeholder="Search" aria-label="Search" '
     f'style="width:100%;margin:18px 0;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:16px"></p>'
-    f'<div class="grid" id="list">{"".join(cards)}</div><p id="none" class="note" hidden>No module matches.</p>'
-    f'<h2>List your module</h2><p>Follow the <a href="modules.html#getting-listed">guide</a> (or the <a href="agents.html">agent guide</a>), then open a pull request '
+    f'<div class="grid" id="list">{"".join(cards)}</div><p id="none" class="note" hidden>Nothing matches.</p>'
+    f'<h2>List a third-party module</h2><p>Follow the <a href="modules.html#getting-listed">guide</a> (or the <a href="agents.html">agent guide</a>), then open a pull request '
     f'that adds <code>catalog/modules/&lt;id&gt;.json</code>. Not sure yet? <a href="{REPO}/issues/new?template=module_submission.yml">Tell us about it</a>. '
     f'Problem with a listed module? <a href="{REPO}/issues/new?template=module_report.yml">Report it</a>.</p>'
     '<script>const q=document.getElementById("q");q.addEventListener("input",()=>{const t=q.value.trim().toLowerCase();let n=0;'

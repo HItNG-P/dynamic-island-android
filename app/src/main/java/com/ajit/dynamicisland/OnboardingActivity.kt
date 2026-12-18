@@ -39,7 +39,8 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var primaryBtn: View
     private lateinit var secondaryBtn: View
     private var step = 0
-    private val btPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { show(step) }
+    private val btPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { show(step) }
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { show(step) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,7 +100,7 @@ class OnboardingActivity : AppCompatActivity() {
         p.column.addView(hig.text("Dynamic Island", Hig.Style.LARGE_TITLE).apply { gravity = Gravity.CENTER; setPadding(0, hig.dp(24), 0, hig.dp(8)); isAccessibilityHeading = true }, hig.mp())
         p.column.addView(hig.text("Music, calls, timers, messages and quick tools, live around your camera. At rest it hides inside the camera hole.",
             Hig.Style.CALLOUT, hig.secondary).apply { gravity = Gravity.CENTER; setPadding(hig.dp(12), 0, hig.dp(12), 0) }, hig.mp())
-        val s = hig.section(p.column, footer = "Nothing leaves your phone: no internet permission, no ads, no analytics.")
+        val s = hig.section(p.column, footer = "No ads, no analytics, no tracking. The internet is only used when you turn on model downloads, weather or update checks.")
         s.add(hig.row("Private", "Everything is processed on this phone", hig.tile(R.drawable.ic_shield, Hig.Tile.GREEN)))
         s.add(hig.row("Yours", "Themes, size, tools and add-on modules", hig.tile(R.drawable.ic_palette, Hig.Tile.PURPLE)))
         s.add(hig.row("Open source", "Read every line on GitHub", hig.tile(R.drawable.ic_code, Hig.Tile.GRAY)))
@@ -113,8 +114,14 @@ class OnboardingActivity : AppCompatActivity() {
             trailing = hig.status(Setup.notificationAccess(this)), onClick = { Setup.openNotificationAccess(this) }))
         s.add(hig.row("Accessibility service", "Draws the island over the status bar", hig.tile(R.drawable.ic_tab_island, Hig.Tile.BLUE),
             trailing = hig.status(Setup.accessibility(this)), onClick = { Setup.openAccessibility(this) }))
-        s.add(hig.row("Nearby devices", "Optional: shows your earbuds' name", hig.tile(R.drawable.ic_bluetooth, Hig.Tile.BLUE),
-            trailing = hig.status(Setup.bluetooth(this), "Allowed", "Allow"), onClick = { btPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }))
+        s.add(hig.row("Nearby devices", "Optional: earbuds battery, AirPods, calls via earbuds", hig.tile(R.drawable.ic_bluetooth, Hig.Tile.BLUE),
+            trailing = hig.status(Setup.bluetooth(this), "Allowed", "Allow"), onClick = {
+                btPermission.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
+            }))
+        s.add(hig.row("Notifications", "Optional: recording, update and accessibility notices", hig.tile(R.drawable.ic_bell, Hig.Tile.ORANGE),
+            trailing = hig.status(Setup.notifications(this), "Allowed", "Allow"), onClick = {
+                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }))
         if (!Setup.ready(this)) {
             val h = hig.section(p.column, "Switch greyed out?",
                 "Android 13+ blocks these switches for apps installed from a file. In App info, tap ⋮ (top right) → Allow restricted settings, confirm, then come back and try again.")
@@ -126,7 +133,7 @@ class OnboardingActivity : AppCompatActivity() {
     private fun keepRunning(): Hig.Page {
         val brand = Brand.detect()
         val p = hig.page("Keep it running", "${brand.label} can stop apps in the background to save battery. These switches keep the island alive.")
-        val s = hig.section(p.column, footer = "Tip: in Recents, long-press Dynamic Island and lock it.")
+        val s = hig.section(p.column, footer = "Tip: in Recents, long-press Dynamic Island and lock it. Some battery savers (for example Ultra battery saver) switch Accessibility off on their own; Dynamic Island checks every 15 minutes and offers a one-tap way to turn it back on.")
         Setup.keepAliveSteps(brand).forEach { st -> s.add(hig.nav(st.title, R.drawable.ic_battery, Hig.Tile.GREEN, subtitle = st.subtitle) { st.run(this) }) }
         s.add(hig.nav("Guide for your phone", R.drawable.ic_info, Hig.Tile.GRAY, subtitle = "dontkillmyapp.com") {
             Setup.tryStart(this, Intent(Intent.ACTION_VIEW, Uri.parse(Setup.guideUrl(brand))))

@@ -255,12 +255,18 @@ class TranscriptActivity : AppCompatActivity() {
 
     private fun ensurePlayer(): MediaPlayer? {
         player?.let { return it }
+        val p = MediaPlayer()
         return try {
-            MediaPlayer().apply {
-                setDataSource(rec.audio(this@TranscriptActivity).absolutePath); prepare()
-                setOnCompletionListener { playBtn.text = "▶ Play" }
-            }.also { player = it }
-        } catch (e: Exception) { Toast.makeText(this, "Can't play this recording", Toast.LENGTH_SHORT).show(); null }
+            p.setDataSource(rec.audio(this@TranscriptActivity).absolutePath)
+            p.prepare()
+            p.setOnCompletionListener { playBtn.text = "▶ Play" }
+            player = p
+            p
+        } catch (e: Exception) {
+            runCatching { p.release() }   // a prepared/opened player must be released even when setup fails
+            Toast.makeText(this, "Can't play this recording", Toast.LENGTH_SHORT).show()
+            null
+        }
     }
 
     private fun togglePlay() {

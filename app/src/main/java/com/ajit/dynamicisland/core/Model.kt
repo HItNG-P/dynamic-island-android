@@ -35,6 +35,8 @@ class IslandAction(
     /** When set, the action opens an inline text field (quick reply, note) and receives the text. */
     val onInput: ((String) -> Unit)? = null,
     val inputHint: String? = null,
+    /** Optional stable id for actions the island itself manages (e.g. the universal "Mark read"). */
+    val id: String? = null,
 )
 
 data class IslandActivity(

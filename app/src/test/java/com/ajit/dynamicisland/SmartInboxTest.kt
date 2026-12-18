@@ -16,6 +16,25 @@ class SmartInboxTest {
         assertTrue(p.contains("[Messages] HDFC"))
     }
 
+    @Test fun maskHidesEveryRealOtpAndNotTheZipOrPromoCode() {
+        assertEquals("Your zip code is 400001 and your OTP is ••••", SmartInbox.mask("Your zip code is 400001 and your OTP is 482913"))
+        assertEquals("Your OTP is ••••. Your backup code is ••••.", SmartInbox.mask("Your OTP is 482913. Your backup code is 112233."))
+        assertEquals("Your OTP is •••• or ••••", SmartInbox.mask("Your OTP is 482913 or 112233"))
+        assertEquals("Use code •••• to sign in", SmartInbox.mask("Use code 829-114 to sign in"))
+        assertEquals("Your OTP for order 12345 is ••••", SmartInbox.mask("Your OTP for order 12345 is 482913"))
+        assertEquals("Your promo code is 12345", SmartInbox.mask("Your promo code is 12345"))
+        assertEquals("Your order code 123456 has shipped", SmartInbox.mask("Your order code 123456 has shipped"))
+    }
+
+    @Test fun digestNeverSendsTheOtpThatFollowsAZipCode() {
+        val p = SmartInbox.digestPrompt(
+            listOf(e("Messages", "Bank", "Your zip code is 400001 and your OTP is 482913. Your backup code is 112233."))
+        )
+        assertFalse(p.contains("482913"))
+        assertFalse(p.contains("112233"))
+        assertTrue(p.contains("400001"))
+    }
+
     @Test fun digestRespectsBudget() {
         val many = List(200) { e("WhatsApp", "Priya", "Message number $it about tomorrow's plan and the venue") }
         assertTrue(SmartInbox.digestPrompt(many, 3000).length <= 3100)

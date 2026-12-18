@@ -81,7 +81,7 @@ class CodeActivity : AppCompatActivity() {
         root.addView(Viewfinder(this), FrameLayout.LayoutParams(-1, -1))
 
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(40), dp(12), 0) }
-        top.addView(round(R.drawable.ic_close, "Close") { finish() })
+        top.addView(round(R.drawable.ic_close_scanner, "Close") { finish() })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         top.addView(round(R.drawable.ic_flash, "Flashlight") { v ->
             val c = camera ?: return@round

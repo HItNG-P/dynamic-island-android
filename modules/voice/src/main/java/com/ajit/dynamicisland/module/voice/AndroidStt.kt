@@ -18,6 +18,7 @@ import android.util.Log
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Android's own on-device speech recognizer, fed with our microphone audio through a pipe (Android 13+),
@@ -49,14 +50,25 @@ class AndroidStt(
 
         /** Does this phone's on-device recognizer have Hindi? Main thread; [then] on the main thread. */
         fun check(ctx: Context, then: (AndroidHindi) -> Unit) {
-            if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) { then(AndroidHindi.UNSUPPORTED); return }
-            val sr = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) } catch (e: Exception) { then(AndroidHindi.UNSUPPORTED); return }
             val main = Handler(Looper.getMainLooper())
-            var answered = false
-            fun answer(a: AndroidHindi) { if (!answered) { answered = true; main.post { runCatching { sr.destroy() }; then(a) } } }
-            main.postDelayed({ answer(AndroidHindi.UNKNOWN) }, 5000)
+            fun reply(a: AndroidHindi) { if (Looper.myLooper() == Looper.getMainLooper()) then(a) else main.post { then(a) } }
+            if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) { reply(AndroidHindi.UNSUPPORTED); return }
+            val sr = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) } catch (e: Exception) { reply(AndroidHindi.UNSUPPORTED); return }
+            val once = OneShot()
+            val ex = Executors.newSingleThreadExecutor { Thread(it, "stt-check").apply { isDaemon = true } }
+            var timeout: Runnable? = null
+            // The support callback runs on [ex] and the timeout on the main thread: only the first answer wins.
+            fun answer(a: AndroidHindi) {
+                if (!once.claim()) return
+                timeout?.let { main.removeCallbacks(it) }
+                val done = Runnable { runCatching { sr.destroy() }; ex.shutdown(); then(a) }
+                if (Looper.myLooper() == Looper.getMainLooper()) done.run() else main.post(done)
+            }
+            val t = Runnable { answer(AndroidHindi.UNKNOWN) }
+            timeout = t
+            main.postDelayed(t, 5000)
             try {
-                sr.checkRecognitionSupport(intent(Lang.HI), Executors.newSingleThreadExecutor(), object : RecognitionSupportCallback {
+                sr.checkRecognitionSupport(intent(Lang.HI), ex, object : RecognitionSupportCallback {
                     override fun onSupportResult(s: RecognitionSupport) {
                         fun has(l: List<String>) = l.any { it.startsWith("hi", ignoreCase = true) }
                         answer(when {
@@ -72,18 +84,29 @@ class AndroidStt(
 
         /** Ask Android to download offline Hindi (it shows its own progress). Main thread. */
         fun download(ctx: Context, then: (String?) -> Unit) {
-            if (Build.VERSION.SDK_INT < 33) { then("Needs Android 13 or newer"); return }
-            val sr = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) } catch (e: Exception) { then(e.message); return }
             val main = Handler(Looper.getMainLooper())
-            if (Build.VERSION.SDK_INT >= 34) {
-                sr.triggerModelDownload(intent(Lang.HI), Executors.newSingleThreadExecutor(), object : ModelDownloadListener {
-                    override fun onProgress(completedPercent: Int) {}
-                    override fun onSuccess() { main.post { runCatching { sr.destroy() }; then(null) } }
-                    override fun onScheduled() { main.post { runCatching { sr.destroy() }; then(null) } }
-                    override fun onError(error: Int) { main.post { runCatching { sr.destroy() }; then("Android couldn't download Hindi (error $error)") } }
-                })
+            fun reply(err: String?) { if (Looper.myLooper() == Looper.getMainLooper()) then(err) else main.post { then(err) } }
+            if (Build.VERSION.SDK_INT < 33) { reply("Needs Android 13 or newer"); return }
+            val sr = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) } catch (e: Exception) { reply(e.message); return }
+            val once = OneShot()
+            val ex = if (Build.VERSION.SDK_INT >= 34) Executors.newSingleThreadExecutor { Thread(it, "stt-download").apply { isDaemon = true } } else null
+            fun answer(err: String?) {
+                if (!once.claim()) return
+                val done = Runnable { runCatching { sr.destroy() }; ex?.shutdown(); then(err) }
+                if (Looper.myLooper() == Looper.getMainLooper()) done.run() else main.post(done)
+            }
+            if (Build.VERSION.SDK_INT >= 34 && ex != null) {
+                try {
+                    sr.triggerModelDownload(intent(Lang.HI), ex, object : ModelDownloadListener {
+                        override fun onProgress(completedPercent: Int) {}
+                        override fun onSuccess() { answer(null) }
+                        override fun onScheduled() { answer(null) }
+                        override fun onError(error: Int) { answer("Android couldn't download Hindi (error $error)") }
+                    })
+                } catch (e: Exception) { answer(e.message ?: "Android couldn't download Hindi") }
             } else {
-                sr.triggerModelDownload(intent(Lang.HI)); main.postDelayed({ runCatching { sr.destroy() }; then(null) }, 1000)
+                try { sr.triggerModelDownload(intent(Lang.HI)) } catch (e: Exception) { answer(e.message ?: "Android couldn't download Hindi"); return }
+                main.postDelayed({ answer(null) }, 1000)
             }
         }
     }
@@ -180,4 +203,15 @@ class AndroidStt(
         if (++restarts > 200) { onError("Android's speech recognizer keeps stopping"); return }
         main.postDelayed({ if (!stopping) startSession() }, 300)
     }
+}
+
+/**
+ * Lets only the first of several racing answers through (thread-safe). Used when a recognizer
+ * callback and its timeout run on different threads, so [AndroidStt.check] and [AndroidStt.download]
+ * answer (and destroy their recognizer) exactly once.
+ */
+internal class OneShot {
+    private val claimed = AtomicBoolean(false)
+    /** Returns true for the first caller only; every later call returns false. */
+    fun claim(): Boolean = claimed.compareAndSet(false, true)
 }

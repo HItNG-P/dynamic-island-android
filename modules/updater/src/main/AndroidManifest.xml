@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet lives here, never in the Dynamic Island app: only to read update.json and the signed module catalogue, and download APKs from GitHub. -->
+    <!-- Network is used only to read update.json and the signed module catalogue, and download APKs from GitHub. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Install the updates you confirm (Android shows its own prompt for each one). -->
@@ -18,56 +18,44 @@
         </intent>
     </queries>
 
-    <application
-        android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="Island · Updater"
-        android:theme="@style/Theme.Module">
-
+    <application>
         <service
             android:name=".UpdaterModule"
-            android:exported="true"
+            android:exported="false"
+            android:process=":updater"
             android:label="Updater">
             <intent-filter>
                 <action android:name="com.ajit.dynamicisland.action.MODULE" />
             </intent-filter>
             <meta-data android:name="com.ajit.dynamicisland.module.DESCRIPTION"
-                android:value="Keeps Dynamic Island and its modules up to date from GitHub Releases. Checks once a day, tells you what's new, and installs only when you confirm. The island app itself stays offline." />
+                android:value="Keeps Dynamic Island up to date from GitHub Releases. Checks once a day, tells you what's new, and installs only when you confirm." />
             <meta-data android:name="com.ajit.dynamicisland.module.DEVELOPER" android:value="Ajit Kumar Pal" />
         </service>
 
-        <activity android:name=".MainActivity" android:exported="true" android:label="Software Update" />
-
-        <activity-alias
-            android:name=".Launcher"
-            android:targetActivity=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        <activity android:name=".MainActivity" android:exported="false" android:process=":updater"
+            android:label="Software Update" android:theme="@style/Theme.Module.Updater" />
 
         <service
             android:name=".CheckJob"
             android:exported="false"
+            android:process=":updater"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <receiver android:name=".InstallResultReceiver" android:exported="false" />
+        <receiver android:name=".InstallResultReceiver" android:exported="false" android:process=":updater" />
 
-        <!-- The signed module catalogue it downloaded, for the island's "Get more" list. Only the
-             genuine island (HOST signature permission) can read it; the island verifies it again. -->
+        <!-- The signed module catalogue it downloaded, for the island's "Get more" list. Same app UID, so
+             it is not exported; the island verifies the signature again. -->
         <provider
             android:name=".CatalogProvider"
             android:authorities="com.ajit.dynamicisland.module.updater.catalog"
-            android:exported="true"
-            android:readPermission="com.ajit.dynamicisland.permission.HOST" />
+            android:exported="false"
+            android:process=":updater" />
 
-        <!-- Only the genuine island (which holds its HOST signature permission) can turn checks on or off. -->
+        <!-- The island turns checks on or off when the built-in Updater is toggled. Same app only. -->
         <receiver
             android:name=".ModuleStateReceiver"
-            android:exported="true"
-            android:permission="com.ajit.dynamicisland.permission.HOST">
+            android:exported="false"
+            android:process=":updater">
             <intent-filter>
                 <action android:name="com.ajit.dynamicisland.action.MODULE_STATE" />
             </intent-filter>
