@@ -100,7 +100,18 @@ object NotificationParser {
         val chrono = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val countDown = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
         val cat = n.category
-        val actions = n.actions?.map { toAction(ctx, it) } ?: emptyList()
+        // Low-battery notices from some skins (e.g. HyperOS) have a "Battery Saver" button whose
+        // PendingIntent switches on Ultra Battery Saver. Don't forward that action: use our own
+        // normal-only Battery Saver handler instead (so tapping it in the island can never enable Ultra).
+        val lowBattery = BatterySaver.isLowBatteryNotification(pkg, title, text)
+        val actions = n.actions?.map { raw ->
+            val t = raw.title?.toString().orEmpty()
+            // Intercept a system/OEM "Battery saver" action even when the notice text is localised.
+            if ((lowBattery || BatterySaver.isSystemPackage(pkg)) && raw.remoteInputs.isNullOrEmpty() && BatterySaver.isNormalBatterySaverAction(t)) {
+                IslandAction(title = t, style = styleFor(t), id = BatterySaver.ACTION_ID,
+                    onClick = { BatterySaver.enableNormal(ctx.applicationContext) })
+            } else toAction(ctx, raw)
+        } ?: emptyList()
         val id = "n:" + sbn.key
         val now = System.currentTimeMillis()
         // Universal "Mark read": every clearable notification (not only SMS) gets a Mark read action.

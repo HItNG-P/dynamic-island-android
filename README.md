@@ -51,9 +51,10 @@ This app aims to be the clean alternative:
 | 🖥️ **System Monitor** | A toolbox panel with live CPU, RAM, battery level/current/temperature and running apps (Usage Access optional), refreshed every second |
 | 🎧 **Earbuds & calls** | AirPods, Xiaomi/Redmi Buds and other Bluetooth audio: battery when the earbuds report it, plus an "On call" card when a call runs through them |
 | ✅ **Mark read anywhere** | Every clearable notification gets a Mark read action (the app's own read action when it has one, otherwise dismiss); the Inbox history is kept and only its read flag changes |
-| 📺 **Cast and quick switches** | Toolbox shortcuts for Location, Airplane mode, Hotspot, Cast, Data saver and Battery saver; a Cast card appears while casting, with system Cast routes and settings |
+| 📺 **Cast and quick switches** | Toolbox shortcuts for Location, Airplane mode, Hotspot, Cast, Data saver and Battery saver; the Hotspot card has Turn off and opens the exact hotspot page, and a Cast card appears while casting |
 | 🔎 **Search & AI shortcuts** | Search Google from the island, or jump to Gemini, ChatGPT, Perplexity, Claude, DeepSeek, Qwen, Kimi, Doubao and Ernie (app if installed, else the website) |
 | 🔋 **Accessibility protection** | Some battery savers switch Accessibility off; a 15-minute watchdog posts a one-tap "turn it back on" notification (Android decides — the app can't override it) |
+| 🔋 **Battery Saver, never Ultra** | The Battery Saver action on low-battery notices and the island's Battery Saver tool only target normal Battery Saver (or open the normal Battery Saver screen); the OEM Ultra Battery Saver is never triggered |
 | ⬇️ **One-tap updates** | The built-in Updater checks GitHub Releases once a day and installs the single APK after your confirmation; modules update with the app |
 | 🫥 **Invisible at rest** | Shrinks to exactly your camera hole, with a calibrate mode for a pixel-perfect fit |
 | 🎵 **Now playing** | Any music or video app: artwork colour, animated bars, seek progress, play/pause/skip |

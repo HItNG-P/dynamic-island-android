@@ -21,6 +21,8 @@
     <!-- "No internet / back online" and hotspot glimpses (normal, install-time permissions). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Hotspot toggle where the platform allows a normal app to call the tethering API. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
     <!-- Narrow package visibility (instead of QUERY_ALL_PACKAGES): only launchable apps,
          so we can show their icon/name in the island and open them on tap. -->
@@ -69,6 +71,13 @@
         <package android:name="com.moonshot.kimichat" />
         <package android:name="com.larus.nova" />
         <package android:name="com.baidu.searchbox" />
+        <!-- System screens opened from the island: exact hotspot and Battery Saver pages. -->
+        <intent><action android:name="com.android.settings.WIFI_TETHER_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.TETHER_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.WIFI_HOTSPOT_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.WIRELESS_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.BATTERY_SAVER_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.SETTINGS" /></intent>
     </queries>
 
     <application

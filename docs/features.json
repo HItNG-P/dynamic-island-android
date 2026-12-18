@@ -33,7 +33,7 @@
     {
       "icon": "📺",
       "title": "Cast and quick switches",
-      "summary": "Toolbox shortcuts for Location, Airplane mode, Hotspot, Cast, Data saver and Battery saver; a Cast card appears while casting, with system Cast routes and settings",
+      "summary": "Toolbox shortcuts for Location, Airplane mode, Hotspot, Cast, Data saver and Battery saver; the Hotspot card has Turn off and opens the exact hotspot page, and a Cast card appears while casting",
       "since": "3.0"
     },
     {
@@ -46,6 +46,12 @@
       "icon": "🔋",
       "title": "Accessibility protection",
       "summary": "Some battery savers switch Accessibility off; a 15-minute watchdog posts a one-tap \"turn it back on\" notification (Android decides — the app can't override it)",
+      "since": "3.0"
+    },
+    {
+      "icon": "🔋",
+      "title": "Battery Saver, never Ultra",
+      "summary": "The Battery Saver action on low-battery notices and the island's Battery Saver tool only target normal Battery Saver (or open the normal Battery Saver screen); the OEM Ultra Battery Saver is never triggered",
       "since": "3.0"
     },
     {

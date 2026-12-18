@@ -1040,9 +1040,10 @@ class IslandOverlay(
             id == "volume" -> { collapse(); launchIntent(Intent(Settings.Panel.ACTION_VOLUME)) }
             id == "location" -> openSystem(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             id == "airplane" -> openSystem(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
-            id == "hotspot" -> openSystem(Settings.ACTION_WIRELESS_SETTINGS)
+            id == "hotspot" -> { collapse(); com.ajit.dynamicisland.core.Hotspot.toggle(ctx) }
             id == "datasaver" -> openSystem(Settings.ACTION_DATA_USAGE_SETTINGS)
-            id == "batterysaver" -> openSystem(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            // Normal Battery Saver only — never the OEM Ultra saver (see BatterySaver.kt).
+            id == "batterysaver" -> { collapse(); com.ajit.dynamicisland.core.BatterySaver.enableNormal(ctx) }
             id == "cast" -> { haptic(); expand(CAST_ID) }
             id == "sysmon" -> { haptic(); expand(SYS_ID) }
             id == "google" -> startInput(TOOLS_ID, "Search Google…") { q -> openWebSearch(q) }

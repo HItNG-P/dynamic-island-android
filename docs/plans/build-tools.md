@@ -8,7 +8,7 @@ what is still needed.
 
 | Requirement | Status / location |
 |---|---|
-| JDK 17 (required by AGP 8.7.3 / Gradle 8.11.1; config targets Java 17) | **Installed**: `C:\Program Files\Microsoft\jdk-17.0.20.1+1` (verify with `...\bin\java.exe -version`). Do **not** use the default `java` on PATH (it is JDK 8) or Android Studio's JBR (JDK 25). |
+| JDK 17 (required by AGP 8.7.3 / Gradle 8.11.1; config targets Java 17) | **Installed**: `C:\Users\HITMAN\.jdks\jdk-17.0.20.1+1` (verify with `...\bin\java.exe -version`). Do **not** use the default `java` on PATH (it is JDK 8) or Android Studio's JBR (JDK 25). |
 | Android SDK root | `C:\Users\HITMAN\AppData\Local\Android\Sdk` (`ANDROID_HOME` is currently **not** set; `local.properties` can point to it) |
 | Android SDK Platform-Tools | present |
 | Android SDK cmdline-tools | `cmdline-tools\latest` present (`sdkmanager.bat` available) |
@@ -21,7 +21,7 @@ what is still needed.
 ## Needed (please install / provide)
 
 1. **Android SDK Platform 35** (`platforms;android-35`) — project has `compileSdk = 35`; only
-   API 36/37 are installed. Install via Android Studio → SDK Manager → *Android 15 (API 35)*, or:
+   API 36/37 are installed. Install via Android Studio â†’ SDK Manager â†’ *Android 15 (API 35)*, or:
    ```powershell
    $sdk = "$env:LOCALAPPDATA\Android\Sdk"
    & "$sdk\cmdline-tools\latest\bin\sdkmanager.bat" "platforms;android-35"
@@ -59,7 +59,7 @@ what is still needed.
 # local.properties:
 #   sdk.dir=C\:\\Users\\HITMAN\\AppData\\Local\\Android\\Sdk
 
-$env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.20.1+1"
+$env:JAVA_HOME = "C:\Users\HITMAN\.jdks\jdk-17.0.20.1+1"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
