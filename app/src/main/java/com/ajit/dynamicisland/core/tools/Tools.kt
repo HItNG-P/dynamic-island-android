@@ -23,6 +23,28 @@ object ToolCatalog {
     const val APP_PREFIX = "app:"
     const val TIMER_PREFIX = "timer:"
 
+    /**
+     * AI / assistant apps offered as one-tap tools (F7). If the app is installed the tool opens it;
+     * otherwise it opens the provider's website. No API key, no background network traffic.
+     * (A system assistant overlay such as Gemini Live cannot be embedded in another app's overlay;
+     * the tool opens the app/site instead.)
+     */
+    class AiApp(val id: String, val label: String, val pkg: String, val url: String)
+
+    val AI_APPS: List<AiApp> = listOf(
+        AiApp("gemini", "Gemini", "com.google.android.apps.bard", "https://gemini.google.com/app"),
+        AiApp("chatgpt", "ChatGPT", "com.openai.chatgpt", "https://chatgpt.com"),
+        AiApp("perplexity", "Perplexity", "ai.perplexity.app.android", "https://www.perplexity.ai"),
+        AiApp("claude", "Claude", "com.anthropic.claude", "https://claude.ai"),
+        AiApp("deepseek", "DeepSeek", "com.deepseek.chat", "https://chat.deepseek.com"),
+        AiApp("qwen", "Qwen", "com.aliyun.tongyi", "https://chat.qwen.ai"),
+        AiApp("kimi", "Kimi", "com.moonshot.kimichat", "https://www.kimi.com"),
+        AiApp("doubao", "Doubao", "com.larus.nova", "https://www.doubao.com"),
+        AiApp("ernie", "Ernie", "com.baidu.searchbox", "https://yiyan.baidu.com"),
+    )
+
+    fun aiApp(id: String): AiApp? = AI_APPS.firstOrNull { it.id == id }
+
     val builtIn: List<ToolDef> = listOf(
         ToolDef("torch", "Flashlight", R.drawable.ic_torch, "Everyday", activeLabel = "Light off"),
         ToolDef("screenshot", "Screenshot", R.drawable.ic_screenshot, "Everyday"),
@@ -46,15 +68,23 @@ object ToolCatalog {
         ToolDef("wifi", "Internet", R.drawable.ic_wifi, "Connectivity"),
         ToolDef("bt", "Bluetooth", R.drawable.ic_bluetooth, "Connectivity"),
         ToolDef("nfc", "NFC", R.drawable.ic_nfc, "Connectivity"),
+        ToolDef("location", "Location", R.drawable.ic_location, "Connectivity"),
+        ToolDef("airplane", "Airplane mode", R.drawable.ic_airplane, "Connectivity"),
+        ToolDef("hotspot", "Hotspot", R.drawable.ic_hotspot, "Connectivity"),
+        ToolDef("cast", "Cast", R.drawable.ic_cast, "Connectivity"),
+        ToolDef("datasaver", "Data saver", R.drawable.ic_datasave, "Connectivity"),
+        ToolDef("batterysaver", "Battery saver", R.drawable.ic_battery, "System"),
+        ToolDef("sysmon", "System Monitor", R.drawable.ic_monitor, "System"),
         ToolDef("lock", "Lock screen", R.drawable.ic_lock, "System"),
         ToolDef("power", "Power menu", R.drawable.ic_power, "System"),
         ToolDef("recents", "Recent apps", R.drawable.ic_recents, "System"),
         ToolDef("split", "Split screen", R.drawable.ic_split, "System"),
         ToolDef("shade", "Notifications", R.drawable.ic_bell, "System"),
         ToolDef("qs", "Quick settings", R.drawable.ic_tune, "System"),
-    )
+        ToolDef("google", "Search Google…", R.drawable.ic_search, "Search"),
+    ) + AI_APPS.map { ToolDef(it.id, it.label, R.drawable.ic_spark, "AI") }
 
-    const val DEFAULT = "torch,timer:1,timer:5,stopwatch,screenshot,note,inbox,otp,play,wifi,volume,dnd"
+    const val DEFAULT = "torch,timer:1,timer:5,stopwatch,screenshot,note,inbox,otp,play,wifi,volume,dnd,sysmon,cast,google,location"
 
     fun def(id: String): ToolDef? = builtIn.firstOrNull { it.id == id }
     fun isApp(id: String) = id.startsWith(APP_PREFIX)

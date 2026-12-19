@@ -72,11 +72,8 @@ object SmartInbox {
         if (w.lowercase() in setOf("a", "an", "the", "and", "or", "of", "in", "on", "to", "for")) w.lowercase() else w.replaceFirstChar { it.uppercase() }
     }.replaceFirstChar { it.uppercase() }
 
-    /** Hide anything that looks like a one-time code. */
-    fun mask(s: String): String {
-        val otp = Otp.extract(s) ?: return s
-        return s.replace(otp, "••••")
-    }
+    /** Hide every one-time code, not just the first, and never the zip/promo code next to it. */
+    fun mask(s: String): String = Otp.mask(s)
 
     /** The digest shortened for the island: headings dropped, bullets kept, at most ~6 lines. */
     fun forIsland(text: String, maxLines: Int = 6): String {

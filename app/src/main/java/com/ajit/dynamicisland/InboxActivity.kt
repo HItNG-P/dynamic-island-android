@@ -36,9 +36,20 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+
+/**
+ * Lets only the newest of several overlapping list loads update the screen. Every search, filter
+ * or inbox change takes a token; a query that finishes after a newer one started is dropped.
+ */
+internal class LatestLoad {
+    private var generation = 0L
+    fun start(): Long = ++generation
+    fun isCurrent(token: Long): Boolean = token == generation
+}
 
 /** Every notification you received, until you clear it. Search, filter, swipe to clear, tap to open. */
 class InboxActivity : AppCompatActivity() {
@@ -46,6 +57,8 @@ class InboxActivity : AppCompatActivity() {
 
     private var filter = InboxFilter.ALL
     private var search = ""
+    private val reloads = LatestLoad()
+    private var reloadJob: Job? = null
     private val adapter = Adapter()
     private lateinit var empty: TextView
     private lateinit var count: TextView
@@ -164,8 +177,14 @@ class InboxActivity : AppCompatActivity() {
     override fun onDestroy() { sheetListener?.let { com.ajit.dynamicisland.core.ai.CatchUp.removeListener(it) }; sheet?.dismiss(); super.onDestroy() }
 
     private fun reload() {
-        lifecycleScope.launch {
-            val items = withContext(Dispatchers.IO) { InboxStore.query(this@InboxActivity, filter, search) }
+        // A search or filter change supersedes the load before it: cancel it and drop any result
+        // that still arrives, so a slow old query can never overwrite the newer list.
+        val f = filter; val q = search
+        reloadJob?.cancel()
+        val token = reloads.start()
+        reloadJob = lifecycleScope.launch {
+            val items = withContext(Dispatchers.IO) { InboxStore.query(this@InboxActivity, f, q) }
+            if (!reloads.isCurrent(token)) return@launch
             val unread = items.count { !it.read }
             count.text = "${items.size} notification${if (items.size == 1) "" else "s"} · $unread unread · kept for ${com.ajit.dynamicisland.core.Prefs(this@InboxActivity).inboxDays} days"
             adapter.submit(items)

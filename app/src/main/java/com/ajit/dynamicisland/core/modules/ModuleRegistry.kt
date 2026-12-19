@@ -57,6 +57,8 @@ data class ModuleInfo(
     val mainActivity: String? = null,
     val launcherToggle: Boolean = false,
     val launcherVisible: Boolean = true,
+    /** True for official modules compiled into this APK (see [BuiltIns]); false for installed add-ons. */
+    val builtIn: Boolean = false,
 )
 
 /** A module's tile on the Island tab (API 2). */
@@ -119,13 +121,29 @@ object ModuleRegistry {
             }
             ContextCompat.registerReceiver(app, packageReceiver, f, ContextCompat.RECEIVER_EXPORTED)
         }
+        seedBuiltIns()
         rescan()
+    }
+
+    /**
+     * Built-in modules are part of the APK: on first run they are switched on silently (no "new
+     * module" peek, no approval dialog). The user can still turn one off in Modules; it stays off
+     * because it is remembered in [Prefs.seenModules].
+     */
+    private fun seedBuiltIns() {
+        val seen = prefs.seenModules()
+        val fresh = BuiltIns.ALL.map { it.pkg }.filter { it !in seen }
+        if (fresh.isEmpty()) return
+        prefs.setSeenModules(seen + fresh)
+        prefs.setApprovedModules(prefs.approvedModules() + fresh)
     }
 
     fun stop() {
         if (!started) return
         conns.values.toList().forEach { disconnect(it) }
         conns.clear()
+        try { app.unregisterReceiver(packageReceiver) } catch (_: Exception) {}
+        started = false
         publish()
     }
 
@@ -133,13 +151,54 @@ object ModuleRegistry {
 
     fun rescan() {
         if (!started || preview) return
-        var found = discover()
-        if (autoEnable(found)) found = discover()
+        seedBuiltIns()
+        var external = discover()
+        if (autoEnable(external)) external = discover()
+        val found = builtInInfos() + external
         val wanted = found.filter { it.approved && (it.trust != Trust.UNVERIFIED || prefs.modulesDevMode) }.map { it.pkg }.toSet()
         conns.keys.filter { it !in wanted }.forEach { pkg -> conns.remove(pkg)?.let { disconnect(it) } }
         found.filter { it.pkg in wanted && it.pkg !in conns }.forEach { connect(it) }
         publish(found)
     }
+
+    private val builtInIconCache = HashMap<String, android.graphics.drawable.Drawable?>()
+    private var appVersion: String? = null
+    private var appCert: String? = null
+
+    /** ModuleInfo entries for the official modules compiled into this APK. */
+    private fun builtInInfos(): List<ModuleInfo> {
+        val version = appVersion ?: try {
+            app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+        } catch (_: Exception) { "" }.also { appVersion = it }
+        val cert = appCert ?: certSha256(app.packageName).also { appCert = it }
+        return BuiltIns.ALL.map { spec ->
+            val icon = if (builtInIconCache.containsKey(spec.pkg)) builtInIconCache[spec.pkg] else
+                (try { ContextCompat.getDrawable(app, spec.iconRes) } catch (_: Exception) { null })
+                    .also { builtInIconCache[spec.pkg] = it }
+            val c = conns[spec.pkg]
+            val described = c?.described
+            ModuleInfo(
+                pkg = spec.pkg,
+                service = ComponentName(app.packageName, spec.service),
+                label = spec.label,
+                description = spec.description,
+                developer = "Ajit Kumar Pal",
+                settings = ComponentName(app.packageName, spec.settingsActivity),
+                trust = Trust.SAME_DEVELOPER,
+                certSha256 = cert,
+                approved = spec.pkg in prefs.approvedModules(),
+                connected = c?.module != null,
+                permissions = BuiltIns.permissions(app, spec),
+                version = version,
+                icon = icon,
+                mainActivity = described?.getString(C.K_MAIN_ACTIVITY) ?: spec.mainActivity,
+                launcherToggle = false,
+                launcherVisible = false,
+                builtIn = true,
+            )
+        }
+    }
+
 
     /**
      * Icons are cached per install (package + last update time). A Drawable has no value equality, so a
@@ -284,7 +343,10 @@ object ModuleRegistry {
 
     /** Let a module know it was turned on or off, so it can stop background work (e.g. the Updater's daily check). */
     private fun tellModule(pkg: String, enabled: Boolean) = runCatching {
-        app.sendBroadcast(Intent(C.ACTION_MODULE_STATE).setPackage(pkg).putExtra(C.EXTRA_ENABLED, enabled)
+        // Built-in modules live in this app's package (their receivers are not exported); external
+        // modules still receive it in their own package, protected by the HOST signature permission.
+        val target = if (BuiltIns.isBuiltIn(pkg)) app.packageName else pkg
+        app.sendBroadcast(Intent(C.ACTION_MODULE_STATE).setPackage(target).putExtra(C.EXTRA_ENABLED, enabled)
             .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
     }
 
@@ -302,7 +364,7 @@ object ModuleRegistry {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val m = IIslandModule.Stub.asInterface(binder) ?: return
             module = m
-            uid = try { app.packageManager.getPackageUid(info.pkg, 0) } catch (e: Exception) { -1 }
+            uid = if (info.builtIn) android.os.Process.myUid() else try { app.packageManager.getPackageUid(info.pkg, 0) } catch (e: Exception) { -1 }
             Thread {
                 val described = try { m.describe() } catch (e: Exception) { null }
                 main.post {
@@ -342,12 +404,23 @@ object ModuleRegistry {
         if (ok) conns[info.pkg] = c
     }
 
+    /**
+     * Module-supplied bundles are untrusted data. Read a list entry by entry: a module that puts
+     * something other than Bundles in the list must not crash the host with a ClassCastException.
+     */
+    private fun bundleList(b: Bundle?, key: String): List<Bundle> {
+        if (b == null) return emptyList()
+        return try {
+            (b.get(key) as? List<*>)?.filterIsInstance<Bundle>() ?: emptyList()
+        } catch (_: Exception) { emptyList() }
+    }
+
     private fun parseTile(pkg: String, b: Bundle): ModuleTile? {
         val title = b.getCharSequence(C.T_TITLE)?.toString()?.take(C.MAX_TITLE) ?: return null
         @Suppress("DEPRECATION") val icon = (b.getParcelable(C.T_ICON) as? Icon)?.let { try { it.loadDrawable(app) } catch (e: Exception) { null } }
             ?: try { app.packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null }
         val tap = b.getString(C.T_TAP_ACTIVITY)?.let { cls -> { openModuleActivity(pkg, cls, b.getString(C.T_TAP_ARG)) } }
-        @Suppress("DEPRECATION") val acts = (b.getParcelableArrayList<Bundle>(C.T_ACTIONS) ?: arrayListOf()).take(2).mapNotNull { ab ->
+        @Suppress("DEPRECATION") val acts = bundleList(b, C.T_ACTIONS).take(2).mapNotNull { ab ->
             val t = ab.getString(C.A_TITLE)?.take(20) ?: return@mapNotNull null
             val id = ab.getString(C.A_ID) ?: return@mapNotNull null
             val cls = ab.getString(C.A_ACTIVITY)
@@ -433,12 +506,12 @@ object ModuleRegistry {
         @Suppress("DEPRECATION") val icon = (b.getParcelable(C.K_ICON) as? Icon)?.let { try { it.loadDrawable(app) } catch (e: Exception) { null } }
         val countdown = b.getLong(C.K_COUNTDOWN_TO, 0L)
         val countUp = b.getLong(C.K_COUNT_UP_FROM, 0L)
-        val progress = if (b.containsKey(C.K_PROGRESS)) b.getFloat(C.K_PROGRESS).coerceIn(0f, 1f) else -1f
+        val progress = if (b.containsKey(C.K_PROGRESS)) b.getFloat(C.K_PROGRESS).let { if (it.isNaN()) -1f else it.coerceIn(0f, 1f) } else -1f
         val tapUrl = b.getString(C.K_TAP_URL)
         val tapCallback = b.getBoolean(C.K_TAP_CALLBACK, false)
         val tapActivity = b.getString(C.K_TAP_ACTIVITY)
         val tapArg = b.getString(C.K_TAP_ARG)
-        @Suppress("DEPRECATION") val actions = (b.getParcelableArrayList<Bundle>(C.K_ACTIONS) ?: arrayListOf()).take(3).mapNotNull { ab ->
+        val actions = bundleList(b, C.K_ACTIONS).take(3).mapNotNull { ab ->
             val aid = ab.getString(C.A_ID) ?: return@mapNotNull null
             val at = ab.getString(C.A_TITLE)?.take(20) ?: return@mapNotNull null
             val st = when (ab.getInt(C.A_STYLE, 0)) { 1 -> ActionStyle.POSITIVE; 2 -> ActionStyle.NEGATIVE; else -> ActionStyle.NORMAL }
@@ -494,8 +567,7 @@ object ModuleRegistry {
     // ------------------------------------------------------------------ tools
 
     private fun parseTools(pkg: String, b: Bundle?): List<ModuleTool> {
-        @Suppress("DEPRECATION") val list = b?.getParcelableArrayList<Bundle>(C.K_TOOLS) ?: return emptyList()
-        return list.take(8).mapNotNull { t ->
+        return bundleList(b, C.K_TOOLS).take(8).mapNotNull { t ->
             val id = t.getString(C.K_TOOL_ID) ?: return@mapNotNull null
             val label = t.getString(C.K_TOOL_LABEL)?.take(18) ?: return@mapNotNull null
             @Suppress("DEPRECATION") val icon = (t.getParcelable(C.K_TOOL_ICON) as? Icon)?.let { try { it.loadDrawable(app) } catch (e: Exception) { null } }
@@ -511,9 +583,9 @@ object ModuleRegistry {
         try { conns[t.pkg]?.module?.onToolTapped(t.toolId) } catch (_: Exception) {}
     }
 
-    /** Open an exported activity that belongs to the module itself (never another app). */
+    /** Open an activity that belongs to a module (never another app). Built-in modules' classes live in the host package. */
     private fun openModuleActivity(pkg: String, cls: String, arg: String?) {
-        val intent = Intent().setComponent(ComponentName(pkg, if (cls.startsWith(".")) pkg + cls else cls))
+        val intent = Intent().setComponent(BuiltIns.componentFor(app, pkg, cls))
         arg?.let { intent.putExtra(C.EXTRA_ARG, it.take(200)) }
         Launcher.start(app, intent)
     }
@@ -548,7 +620,9 @@ object ModuleRegistry {
     /** Tests only: forget preview data and start from scratch. */
     @androidx.annotation.VisibleForTesting
     fun resetForTest() {
-        preview = false; started = false; conns.clear(); iconCache.clear()
+        if (::app.isInitialized) try { app.unregisterReceiver(packageReceiver) } catch (_: Exception) {}
+        preview = false; started = false; conns.clear(); iconCache.clear(); builtInIconCache.clear()
+        appVersion = null; appCert = null
         _modules.value = emptyList(); _tools.value = emptyList(); _tiles.value = emptyList()
     }
 

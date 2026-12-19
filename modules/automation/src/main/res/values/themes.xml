@@ -1,3 +1,4 @@
 <resources>
-    <style name="Theme.Module" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="Theme.Module.Automation" parent="Theme.Material3.DayNight.NoActionBar" />
 </resources>
+

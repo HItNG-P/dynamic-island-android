@@ -18,7 +18,7 @@ class CalendarModule : IslandModuleService() {
     private val tick = object : Runnable {
         override fun run() { refresh(); handler.postDelayed(this, 30_000) }
     }
-    private val peeked = HashSet<Long>()
+    private val peeked = MeetingPeeks()
     private var shownId: Long = -1
 
     override val tools = listOf(ModuleTool("next", "Next meeting", R.drawable.ic_event))
@@ -57,7 +57,7 @@ class CalendarModule : IslandModuleService() {
         }
         shownId = m.eventId
         val soon = now >= m.begin - 5 * 60_000L && now < m.begin
-        val peek = soon && peeked.add(m.eventId) && Prefs.popUp(this)
+        val peek = soon && Prefs.popUp(this) && peeked.firstTime(m.eventId, m.begin, now)
         val phase = when { now >= m.begin -> 3; soon -> 2; else -> 1 }
         island.post(cardFor(m, peek).version(phase).build())
     }

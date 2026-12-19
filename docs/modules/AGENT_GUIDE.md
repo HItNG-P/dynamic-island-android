@@ -12,7 +12,7 @@ Ask the developer only for what you can't decide yourself (their idea, their nam
 
 ## 0. What a module is (read first)
 
-- A separate Android app (min SDK 31, target 35) with **its own permissions**. The island app itself never gets new permissions.
+- A separate Android app (min SDK 31, target 35) with **its own permissions**. Its permissions stay in the module; the island's own permission set is fixed. (Since 3.0 the official features are built into the island APK; third-party modules remain separate apps.)
 - It extends `IslandModuleService` from the module SDK. The island binds to it after the user turns it on.
 - It can:
   - **post cards** (`island.post(IslandCard…)`): title, text, icon, accent colour, countdown/count-up, progress, up to 3 buttons, a reply field. The island draws them in the user's theme. Modules never draw their own views in the island.
@@ -21,7 +21,7 @@ Ask the developer only for what you can't decide yourself (their idea, their nam
   - **declare a main screen** (`override val mainActivity`): "Open" on the Modules tab.
 - It can **not** read notifications, the Inbox, or other modules' data. Don't try to work around this.
 - Banned permissions (the review rejects them): accessibility service, notification listener, `SYSTEM_ALERT_WINDOW`, SMS, `QUERY_ALL_PACKAGES`, `REQUEST_INSTALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`.
-- Full API: [docs/MODULES.md](../MODULES.md). Working examples: `modules/calendar`, `modules/voice`, `modules/ai` in the Dynamic Island repo.
+- Full API: [docs/MODULES.md](../MODULES.md). Working examples: `modules/calendar`, `modules/voice`, `modules/ai` in the Dynamic Island repo (since 3.0 these are library modules compiled into the app, not standalone apps, but they use the same SDK contract).
 
 ## 1. Start from the template
 
@@ -106,6 +106,6 @@ The template's `Release` workflow builds, signs, prints the certificate digest i
 
 ## 7. After review
 
-A maintainer checks the purpose, the permission reasons and the privacy note. Once merged, the module's certificate is on the island's allow-list and it appears in **Modules → Get more** and on the website **with the next island release** (the island has no internet permission, so its list ships inside the app).
+A maintainer checks the purpose, the permission reasons and the privacy note. Once merged, the website publishes the catalogue signed with the release key; the built-in Updater refreshes it with its daily check, so your module appears in **Modules → Get more** and on the website within a day. The next island release also adds your certificate to the bundled allow-list.
 
 Updates: publish a new version signed with the same key and open a small PR that updates `version` and `apkUrl` in the entry.

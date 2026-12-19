@@ -23,5 +23,6 @@
       "reason": "Uses Gemini Nano on phones that have it (off by default)"
     }
   ],
-  "privacy": "Everything stays on the phone. See PRIVACY.md in the repository."
+  "privacy": "Everything stays on the phone. See PRIVACY.md in the repository.",
+  "builtIn": true
 }

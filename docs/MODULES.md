@@ -1,6 +1,8 @@
 # Building a Dynamic Island module
 
-A **module** is a separate Android app that gives the island new abilities: a card that counts down to your next meeting, a tool that triggers a smart-home scene, a live score, and so on. Users install only the modules they want, grant only the permissions each one needs, and approve every module in **Dynamic Island → Modules**.
+A **module** is a separate Android app that gives the island new abilities: a card that counts down to your next meeting, a tool that triggers a smart-home scene, a live score, and so on. Users install only the modules they want, grant only the permissions each one needs, and approve every module in **Dynamic Island → Modules**. Third-party modules are still supported this way.
+
+> **Since 3.0** the official features (AI Engine, Meeting Notes, Speech Pack, Screen Recorder, Weather & AQI, Scanner, Calendar, Automation Bridge, Updater and Gemini Nano) are **built into the single Dynamic Island APK** as library modules, each in its own private process. They are listed as **Built-in** in Modules and are not separate apps or downloads. Everything on this page still applies to third-party modules.
 
 ```
 ┌────────────────────┐   binds (AIDL)    ┌─────────────────────────┐
@@ -24,7 +26,7 @@ dependencyResolutionManagement { repositories { google(); mavenCentral(); maven(
 // module/build.gradle.kts (use the newest tag from https://jitpack.io/#ajitpal/dynamic-island-android)
 implementation("com.github.ajitpal.dynamic-island-android:module-sdk:v2.0.0")
 ```
-Inside this repository, first-party modules use `implementation(project(":module-sdk"))`.
+Inside this repository, the built-in features under `modules/*` are library modules compiled into `:app` and use `implementation(project(":module-sdk"))`.
 
 The SDK adds two things to your manifest automatically: `<queries>` for the host package, and `uses-permission com.ajit.dynamicisland.permission.MODULE_API`.
 
@@ -162,7 +164,8 @@ Limits enforced by the island: 3 cards per module, 80-character titles, 400-char
 | **Host → module** | The SDK accepts calls only from the real Dynamic Island app (package name **and** signing certificate pinned in `IslandContract.TRUSTED_HOST_CERTS`). For local development against a debug build, add `<meta-data android:name="com.ajit.dynamicisland.module.TRUST_ANY_HOST" android:value="true"/>` and **remove it before release**. |
 | **Module → host** | Each module gets its own host binder, and every call is checked against that module's UID, so one module can't post as another. |
 | **Approved developers** | The island defines `com.ajit.dynamicisland.permission.MODULE_API` with `protectionLevel="signature\|knownSigner"`. Android grants it automatically to modules signed by a certificate on the island's allow-list (`app/src/main/res/values/modules.xml`). The island also checks the same list in code. |
-| **User approval** | Modules from other developers must be approved once in **Modules**. The screen shows the developer, verification status, permissions and certificate fingerprint. First-party modules (signed with the island's own key) are switched on at install, with a glimpse in the island, unless the user turned off "Add new modules automatically". A module's tools are added to the island tools the first time they appear, and each can be switched off. |
+| **User approval** | Modules from other developers must be approved once in **Modules**. The screen shows the developer, verification status, permissions and certificate fingerprint. Complete modules from the same developer as the island are switched on automatically, with a glimpse in the island, unless the user turned off "Add new modules automatically". A module's tools are added to the island tools the first time they appear, and each can be switched off. |
+| **Built-in features** | Since 3.0 the official features are compiled into the app and listed as **Built-in** in Modules: on by default, can be turned off or on, and can't be uninstalled or updated separately. They live in this app's package, run in private processes and are not exported; third-party modules use the approval flow above. |
 | **Unverified modules** | Modules from developers not on the allow-list only run if the user turns on **Developer mode**, with a warning. Use this while you build. |
 | **Data** | Modules never receive notifications or Inbox data. A future, separate opt-in will allow it per module. |
 
@@ -170,12 +173,12 @@ Limits enforced by the island: 3 cards per module, 80-character titles, 400-char
 1. Sign your release APK with your own key (never the debug key) and publish it as a GitHub release (the template's `Release` workflow does both).
 2. Open a pull request that adds **`catalog/modules/<id>.json`** ([schema](../catalog/schema.json), [example](../templates/module-template/catalog-entry.example.json)) and the files `python3 tools/gen_catalog.py` regenerates. Don't edit `modules.xml` by hand: the allow-list is generated from the catalog.
 3. The **Module review** workflow downloads your APK and checks the signature against `certSha256`, the package name, the module service, that every permission is explained and none is banned, and that no development flag is left on. It posts a report on the PR; it never runs your code.
-4. A maintainer reviews the purpose, the permission reasons and the privacy note. Once merged, the website rebuilds and publishes the catalogue signed with the release key. People with the **Updater** module get it with the next daily check: your module appears in **Modules → Get more**, and the island verifies your certificate from that signed list, as **Verified · approved developer**, without waiting for an island release. Everyone else gets it with the next island release, which also adds your certificate to the manifest allow-list.
+4. A maintainer reviews the purpose, the permission reasons and the privacy note. Once merged, the website rebuilds and publishes the catalogue signed with the release key. The built-in **Updater** fetches it with its daily check, so your module appears in **Modules → Get more** and is verified from that signed list as **Verified · approved developer**, without waiting for an island release. The next island release also adds your certificate to the bundled allow-list (`app/src/main/res/values/modules.xml`).
 
 The [agent guide](modules/AGENT_GUIDE.md) walks through all of this step by step.
 
 ## 5. Using the on-device AI Engine
-First-party apps (signed with the same key as the island) can use the AI Engine module through the SDK:
+First-party apps (signed with the same key as the island) can use the built-in AI Engine through the SDK (the client prefers the engine inside the app and falls back to an external AI Engine module):
 
 ```kotlin
 val ai = AiClient(context)
@@ -199,7 +202,7 @@ ai.generate(system, prompt, wait = false,
 The engine runs one request at a time. With `wait = false` it refuses at once with `E_BUSY` (naming the app it's busy with) instead of queueing behind, say, a long meeting summary. If the engine doesn't bind within 15 seconds you get `E_UNAVAILABLE` with a message, never silence.
 The client checks the engine's signing certificate before sending anything, and the engine checks every caller's certificate. `status()` tells you whether a model is ready and roughly how much text fits in one request (`S_MAX_INPUT_CHARS`); split longer inputs, as Meeting Notes does. Third-party access will need an explicit per-app approval, planned for Phase 5.
 
-**Speech (Hindi / Hinglish):** first-party apps can transcribe an audio file with the Speech Pack module the same way:
+**Speech (Hindi / Hinglish):** first-party apps can transcribe an audio file with the built-in Speech Pack the same way:
 ```kotlin
 val speech = SpeechClient(context)
 if (speech.isInstalled()) speech.transcribe(file, language = "hi",
@@ -210,15 +213,16 @@ if (speech.isInstalled()) speech.transcribe(file, language = "hi",
 ```
 Any format Android can decode works (it's converted to 16 kHz mono inside the Speech Pack). One job runs at a time; `cancel()` stops it. Both sides check signing certificates, as with the AI Engine.
 
-**Gemini Nano:** `modules/nano` wraps ML Kit's GenAI Prompt API. Android only accepts Nano requests from the **top foreground app** (even a foreground service gets `BACKGROUND_USE_BLOCKED`), inputs are limited to about 4000 tokens, and AICore applies a per-app quota. So a module should call Nano in its own process while its screen is open and fall back to the AI Engine otherwise; see `Brain.kt` in Meeting Notes. ML Kit adds the INTERNET permission (for Google's usage statistics), which is why the island app never links it.
+**Gemini Nano:** `modules/nano` wraps ML Kit's GenAI Prompt API. Android only accepts Nano requests from the **top foreground app** (even a foreground service gets `BACKGROUND_USE_BLOCKED`), inputs are limited to about 4000 tokens, and AICore applies a per-app quota. So a module should call Nano in its own process while its screen is open and fall back to the AI Engine otherwise; see `Brain.kt` in Meeting Notes. ML Kit adds the INTERNET permission (for Google's usage statistics) and may send anonymous usage statistics to Google; it is compiled into the app since 3.0, Gemini Nano is **off by default**, and PRIVACY.md discloses this.
 
 ## 6. Reference modules in this repo
-- **`templates/module-template`**: the smallest complete module (tool, card, tile, launcher alias, signed release workflow).
-- **`modules/automation`**, Automation Bridge: bridges Tasker, MacroDroid and adb into the island using a secret key. Shows queued cards, tools and reply buttons.
-- **`modules/calendar`**, Calendar: uses the `READ_CALENDAR` permission (in the module only), a countdown, a progress phase, a Join link and `peek` at T-5 minutes.
+Since 3.0 the `modules/*` directories are library modules compiled into the app (not standalone apps); they are still built on the same `module-sdk` contract and are useful reference code:
+- **`templates/module-template`**: the smallest complete third-party module (tool, card, tile, launcher alias, signed release workflow).
+- **`modules/automation`**, Automation Bridge: bridges Tasker, MacroDroid and adb into the island using a secret key. Shows queued cards, tools and reply buttons; outbound tool/event broadcasts go only to the receiving package chosen in its settings.
+- **`modules/calendar`**, Calendar: uses `READ_CALENDAR`, a countdown, a progress phase, a Join link and `peek` at T-5 minutes.
 - **`modules/ai`**, AI Engine: LiteRT-LM, pinned model downloads with checksum, a bound AIDL service with caller checks, one request at a time with progress stages and a busy rule, idle unloading.
-- **`modules/voice`**, Meeting Notes: a tool that opens a translucent activity to start a `microphone` foreground service, a count-up REC card with live text and Pause/Stop buttons, on-device speech-to-text with Moonshine (English) or Android's on-device recognizer (Hindi, fed through `EXTRA_AUDIO_SOURCE`), file import, and a "saved" card that opens the transcript.
-- **`modules/screen`**, Screen Recorder: a tool that opens a translucent activity for Android's screen-capture consent, a `mediaProjection` (+ `microphone`) foreground service started before the projection (Android 14 rule), a virtual display into a hardware H.264 encoder plus AAC from the microphone and/or `AudioPlaybackCapture`, pause by dropping samples and closing the timestamp gap, MediaStore output, and Play / Share buttons that open your own HOST-protected activity.
+- **`modules/voice`**, Meeting Notes: a tool that opens an activity to start a `microphone` foreground service, a count-up REC card with live text and Pause/Stop buttons, on-device speech-to-text with Moonshine (English) or Android's on-device recognizer (Hindi, fed through `EXTRA_AUDIO_SOURCE`), file import, and a "saved" card that opens the transcript.
+- **`modules/screen`**, Screen Recorder: a tool that opens an activity for Android's screen-capture consent, a `mediaProjection` (+ `microphone`) foreground service started before the projection (Android 14 rule), a virtual display into a hardware H.264 encoder plus AAC from the microphone and/or `AudioPlaybackCapture`, pause by dropping samples and closing the timestamp gap, MediaStore output, and Play / Share buttons that open a HOST-protected activity.
 - **`modules/weather`**, Weather & AQI: a network module with a periodic `JobScheduler` refresh that stops when the island turns it off (`ACTION_MODULE_STATE`), a tool that posts a short-lived card and an optional always-on one (`version` bumps it), `STYLE_ALERT` cards for rain and air, pure-Kotlin CPCB AQI and alert rules with tests, and location used only while its screen is open.
 - **`modules/scanner`**, Scanner: CameraX + ZXing instead of ML Kit (no Play services), activities the island opens for the camera, a card per scanned code with `activityAction` buttons that run through one HOST-protected activity, page-corner detection in pure Kotlin, perspective correction with `Matrix.setPolyToPoly`, and PDFs written with `PdfDocument` to MediaStore.
 - **`modules/speech`**, Speech Pack: ONNX Runtime with a CTC model, decoding restricted to the scripts you want, Silero voice detection to split audio, a file-in / lines-out AIDL service, and resumable checksum-verified downloads.

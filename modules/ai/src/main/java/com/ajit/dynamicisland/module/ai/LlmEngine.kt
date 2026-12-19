@@ -32,9 +32,8 @@ object LlmEngine {
 
     class Stats(val model: String, val backend: String, val loadMs: Long, val firstTokenMs: Long, val totalMs: Long, val chars: Int, val writeTps: Double)
 
-    /** A request waiting or running, and which app sent it (to explain "busy"). */
-    private class Job(val id: String, val caller: String, val callerLabel: String, val listener: Listener)
-    private val jobs = java.util.Collections.synchronizedList(mutableListOf<Job>())
+    /** Requests waiting or running, in arrival order. [queued] and [busy] are derived from it. */
+    private val queue = PendingJobs()
 
     private fun stage(stage: String, extra: Bundle.() -> Unit = {}) = Bundle().apply { putString(AiContract.P_STAGE, stage); extra() }
 
@@ -43,15 +42,14 @@ object LlmEngine {
     private var unload: ScheduledFuture<*>? = null
     @Volatile private var runningId: String? = null
     private val cancelled = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    @Volatile var queued = 0
-        private set
+    val queued: Int get() = queue.size
     @Volatile var lastStats: Stats? = null
         private set
     val loadedModel: String? get() = core.loadedName
 
     val busy get() = queued > 0
 
-    /** Called when the core got stuck; the app restarts the process (set by [AiEngineApp]). */
+    /** Called when the core got stuck; the app restarts the process (set by the host application). */
     @Volatile var restartProcess: () -> Unit = {}
 
     /**
@@ -62,39 +60,47 @@ object LlmEngine {
                caller: String = ctx.packageName, wait: Boolean = true) {
         val app = ctx.applicationContext
         if (core.stuck) { l.onError(AiContract.E_UNAVAILABLE, RESTARTING); restartProcess(); return }
-        val other = synchronized(jobs) { jobs.firstOrNull { it.caller != caller } }
-        if (!wait && other != null) {
-            l.onError(AiContract.E_BUSY, "AI Engine is busy with ${other.callerLabel}. Try again when it's finished.")
-            return
-        }
         val label = try { app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(caller, 0)).toString() } catch (e: Exception) { caller }
-        val ahead = synchronized(jobs) { jobs.size }
-        val running = synchronized(jobs) { jobs.firstOrNull() }
-        jobs += Job(id, caller, label, l)
-        queued++
-        if (ahead > 0) l.onProgress(stage(AiContract.STAGE_QUEUED) {
-            putInt(AiContract.P_AHEAD, ahead); running?.let { putString(AiContract.P_BUSY_WITH, it.callerLabel) }
-        })
+        val job = Job(id, caller, label, l::onDone, l::onError, l::onPartial, l::onProgress)
+        when (val e = queue.enqueue(job, wait)) {
+            is Enqueued.Busy -> { job.error(AiContract.E_BUSY, "AI Engine is busy with ${e.with}. Try again when it's finished."); return }
+            is Enqueued.Queued -> if (e.ahead > 0) job.progress(stage(AiContract.STAGE_QUEUED) {
+                putInt(AiContract.P_AHEAD, e.ahead); e.busyWith?.let { putString(AiContract.P_BUSY_WITH, it) }
+            })
+        }
         worker.execute {
-            try { run(app, id, system, prompt, maxTokens, temperature, l) }
-            catch (t: Throwable) { Log.e(TAG, "request failed", t); Diag.log("request failed: $t"); l.onError(AiContract.E_FAILED, t.message ?: t.javaClass.simpleName) }
-            finally {
-                queued--; synchronized(jobs) { jobs.removeAll { it.id == id } }
-                if (core.stuck) failAllAndRestart() else scheduleUnload()
+            var started = false
+            try {
+                // A waiting request that was cancelled (or cleared by a restart) must not run at all.
+                started = queue.start(job)
+                if (!started) return@execute
+                run(app, job, system, prompt, maxTokens, temperature)
+            } catch (t: Throwable) {
+                Log.e(TAG, "request failed", t); Diag.log("request failed: $t"); job.error(AiContract.E_FAILED, t.message ?: t.javaClass.simpleName)
+            } finally {
+                if (started) {
+                    queue.finish(job)
+                    if (core.stuck) failAllAndRestart() else scheduleUnload()
+                } else scheduleUnload()
+                cancelled.remove(job.id)
             }
         }
     }
 
     fun cancel(id: String) {
-        cancelled += id
-        if (runningId == id) core.cancel()
+        when (val c = queue.cancel(id)) {
+            is CancelResult.Waiting -> { cancelled.remove(id); c.job.error(AiContract.E_CANCELLED, "Cancelled") }
+            CancelResult.Running -> { cancelled += id; if (runningId == id) core.cancel() }
+            CancelResult.NotPending -> {}
+        }
     }
 
-    private fun run(ctx: Context, id: String, system: String, prompt: String, maxTokens: Int, temperature: Float, l: Listener) {
-        if (cancelled.remove(id)) { l.onError(AiContract.E_CANCELLED, "Cancelled"); return }
-        val model = Models.active(ctx) ?: run { l.onError(AiContract.E_NO_MODEL, "No AI model downloaded yet. Open AI Engine to download one."); return }
+    private fun run(ctx: Context, job: Job, system: String, prompt: String, maxTokens: Int, temperature: Float) {
+        val id = job.id
+        if (cancelled.remove(id)) { job.error(AiContract.E_CANCELLED, "Cancelled"); return }
+        val model = Models.active(ctx) ?: run { job.error(AiContract.E_NO_MODEL, "No AI model downloaded yet. Open AI Engine to download one."); return }
         val max = Text.maxInputChars(model.contextTokens, maxTokens)
-        if (system.length + prompt.length > max) { l.onError(AiContract.E_TOO_LONG, "Text too long for one request (max about $max characters)"); return }
+        if (system.length + prompt.length > max) { job.error(AiContract.E_TOO_LONG, "Text too long for one request (max about $max characters)"); return }
 
         unload?.cancel(false)
         val gpu = Models.useGpu(ctx)
@@ -106,11 +112,11 @@ object LlmEngine {
             val firstTime = core.preparedFiles(cacheDir, modelFile).isEmpty()
             // Preparing writes a file about the size of the model; don't start if it can't fit.
             if (firstTime && Models.freeBytes(ctx) < model.bytes + 300L * 1024 * 1024) {
-                l.onError(AiContract.E_FAILED, "Not enough free storage to prepare ${model.label}: it needs about " +
+                job.error(AiContract.E_FAILED, "Not enough free storage to prepare ${model.label}: it needs about " +
                     android.text.format.Formatter.formatShortFileSize(ctx, model.bytes + 300L * 1024 * 1024) + " free. Free up space or pick a smaller model.")
                 return
             }
-            l.onProgress(stage(AiContract.STAGE_LOADING) { putString(AiContract.P_MODEL, model.label) })
+            job.progress(stage(AiContract.STAGE_LOADING) { putString(AiContract.P_MODEL, model.label) })
             Diag.markLoading(ctx, model.name)
             loadMs = try {
                 core.load(key, modelFile, cacheDir, gpu, model.contextTokens, null)
@@ -119,27 +125,27 @@ object LlmEngine {
                 Diag.clearLoading(ctx)
                 core.preparedFiles(cacheDir, modelFile).forEach { it.delete() }
                 Diag.record(ctx, model.label, "load timed out")
-                l.onError(AiContract.E_FAILED, "${model.label} didn't finish loading. AI Engine will restart; try again, or pick a smaller model.")
+                job.error(AiContract.E_FAILED, "${model.label} didn't finish loading. AI Engine will restart; try again, or pick a smaller model.")
                 return
             } catch (t: Throwable) {
                 Diag.clearLoading(ctx)
                 if (gpu) { Log.w(TAG, "GPU failed, using CPU", t); Diag.log("GPU load failed ($t), switching to CPU"); Models.setUseGpu(ctx, false) }
                 core.preparedFiles(cacheDir, modelFile).forEach { it.delete() }
                 Diag.record(ctx, model.label, "load failed: ${t.message}")
-                if (gpu) { run(ctx, id, system, prompt, maxTokens, temperature, l); return }
-                l.onError(AiContract.E_FAILED, "Couldn't load ${model.label}: ${t.message ?: t.javaClass.simpleName}")
+                if (gpu) { run(ctx, job, system, prompt, maxTokens, temperature); return }
+                job.error(AiContract.E_FAILED, "Couldn't load ${model.label}: ${t.message ?: t.javaClass.simpleName}")
                 return
             }
             Diag.clearLoading(ctx)
         }
-        if (cancelled.remove(id)) { l.onError(AiContract.E_CANCELLED, "Cancelled"); return }
+        runningId = id
+        if (cancelled.remove(id)) { runningId = null; job.error(AiContract.E_CANCELLED, "Cancelled"); return }
 
         // Qwen3's documented switch to answer without a long hidden "thinking" phase.
         val text = if (model.qwen) "$prompt /no_think" else prompt
-        runningId = id
         val outcome = try {
-            core.generate(system, text, maxTokens, temperature.toDouble(), onPartial = { l.onPartial(it) }) { st ->
-                l.onProgress(stage(if (st == EngineCore.STAGE_WRITING) AiContract.STAGE_WRITING else AiContract.STAGE_READING) { putString(AiContract.P_MODEL, model.label) })
+            core.generate(system, text, maxTokens, temperature.toDouble(), onPartial = { job.partial(it) }) { st ->
+                job.progress(stage(if (st == EngineCore.STAGE_WRITING) AiContract.STAGE_WRITING else AiContract.STAGE_READING) { putString(AiContract.P_MODEL, model.label) })
             }
         } finally { runningId = null }
         when (outcome) {
@@ -147,20 +153,20 @@ object LlmEngine {
                 val s = outcome.stats
                 lastStats = Stats(model.label, if (gpu) "GPU" else "CPU", loadMs, s.firstTokenMs, s.totalMs, outcome.text.length, s.writeTps)
                 Diag.record(ctx, model.label, "ok · load ${loadMs / 1000.0}s · first word ${s.firstTokenMs / 1000.0}s · total ${s.totalMs / 1000.0}s · ~${"%.1f".format(s.writeTps)} tokens/s")
-                if (cancelled.remove(id)) l.onError(AiContract.E_CANCELLED, "Cancelled") else l.onDone(outcome.text)
+                if (cancelled.remove(id)) job.error(AiContract.E_CANCELLED, "Cancelled") else job.done(outcome.text)
             }
             is EngineCore.Outcome.Failed -> {
                 Diag.record(ctx, model.label, (if (outcome.stuck) "STUCK · " else "") + outcome.message)
                 cancelled.remove(id)
-                l.onError(outcome.code, if (outcome.stuck) "${outcome.message} AI Engine will restart; try again." else outcome.message)
+                job.error(outcome.code, if (outcome.stuck) "${outcome.message} AI Engine will restart; try again." else outcome.message)
             }
         }
     }
 
     /** The native runtime didn't return: tell everyone waiting, then restart the process. */
     private fun failAllAndRestart() {
-        val waiting = synchronized(jobs) { jobs.toList().also { jobs.clear() } }
-        waiting.forEach { runCatching { it.listener.onError(AiContract.E_UNAVAILABLE, RESTARTING) } }
+        val waiting = queue.clear()
+        waiting.forEach { it.error(AiContract.E_UNAVAILABLE, RESTARTING) }
         Diag.log("restarting AI Engine (native runtime stuck)")
         restartProcess()
     }

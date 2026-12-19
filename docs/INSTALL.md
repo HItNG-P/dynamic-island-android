@@ -3,12 +3,16 @@
 Works on **Android 12 or newer** phones. It looks best on phones with a centred punch-hole camera; notches and side punch-holes work too (use the offsets).
 
 ## 1. Install the APK
-1. Download `DynamicIsland-vX.Y.Z.apk` from the [latest release](https://github.com/ajitpal/dynamic-island-android/releases/latest).
+1. Download `DynamicIsland-vX.Y.Z.apk` from the [latest release](https://github.com/ajitpal/dynamic-island-android/releases/latest). There is **one APK**: all official features (AI Engine, Meeting Notes, Speech Pack, Screen Recorder, Weather & AQI, Scanner, Calendar, Automation Bridge, Updater) are built in.
 2. Open it. Allow your browser or file manager to "install unknown apps" if asked.
 3. **Play Protect** may warn that the developer is unknown, because the app isn't on the Play Store. Tap **More details → Install anyway**. The full source is in this repo.
 
 ## First launch
-The app opens with a 3-step **welcome**: what the island does, the two permissions (with live checkmarks, and a button for restricted settings) and **Keep it running** for your phone's brand. You can reopen the last two anytime from **Settings → Help**. After that the app has three tabs: **Island**, **Modules** and **Settings**.
+The app opens with a 3-step **welcome**: what the island does, the two required permissions (with live checkmarks, and a button for restricted settings), and **Keep it running** for your phone's brand. You can reopen the last two anytime from **Settings → Help**. The welcome also offers **Nearby devices** (optional, for earbuds battery); Bluetooth for earbuds and calls is optional. After that the app has three tabs: **Island**, **Modules** and **Settings**.
+
+Feature permissions are asked when you first use a feature: camera for Scanner, microphone for Meeting Notes and Screen Recorder, calendar for Calendar, notifications for updates and recordings, Usage Access for System Monitor's running-apps list (optional). On phones with Gemini Nano, ML Kit's GenAI may send anonymous usage statistics to Google; Nano is off by default.
+
+**Network:** no ads, no analytics, no tracking. The app uses the internet only for features you turn on: model downloads (AI Engine, Speech Pack, Meeting Notes), weather (Open-Meteo), update checks and downloads (GitHub) and the signed module catalogue. Everything else works offline. See [PRIVACY.md](../PRIVACY.md).
 
 ## 2. Unlock "restricted settings" (Android 13+)
 Android blocks *Notification access* and *Accessibility* for apps installed from a file until you allow them. This is a system safety feature and no app can bypass it.
@@ -50,14 +54,12 @@ In **Settings → Look and fit**:
 Choose a theme, width, height, roundness, opacity and animation speed to taste. The real island at the top updates live.
 
 ## 5. Keep it up to date
-Install the **Updater** module (`Island-Module-Updater-v….apk`, listed first in **Modules → Get more**). It checks GitHub once a day and shows new versions in **Settings → Software Update**, as a tile on the Island tab and as a notification. Tap **Update All**: Android asks once whether Updater may install apps, then asks you to confirm each app. The island app itself still never goes online.
-
-Without the Updater, download new versions from [Releases](https://github.com/ajitpal/dynamic-island-android/releases/latest) as before.
+The **Updater** is built in (open **Settings → Software Update**). It checks GitHub Releases once a day and shows new versions as a notification and as a tile on the Island tab. Tap **Update**: Android asks once whether Dynamic Island may install apps, then asks you to confirm the new APK. The built-in features update with the app — there are no module APKs. Turning **Updater** off in **Modules** stops all checks; you can still download new versions from [Releases](https://github.com/ajitpal/dynamic-island-android/releases/latest).
 
 ## 6. Meeting Notes in Hindi or Hinglish
 1. In **Meeting Notes**, under **Language**, pick **हिन्दी** or **Hindi + English**.
 2. Meeting Notes checks whether your phone's own speech recognition can do Hindi offline. If it offers **Download Hindi for Android**, tap it (Android 13+); you then get live captions.
-3. If your phone can't, install the **Speech Pack** module (`Island-Module-SpeechPack-v….apk`), open it and download the **Standard** model (365 MB; **Best** is 1.0 GB and more accurate, for phones with 8 GB of memory). Use Wi-Fi. Meeting Notes then transcribes Hindi right after each recording.
+3. If your phone can't, open **Speech Pack** from **Modules** and download the **Standard** model (365 MB; **Best** is 1.0 GB and more accurate, for phones with 8 GB of memory). Use Wi-Fi. Meeting Notes then transcribes Hindi right after each recording.
 4. To transcribe a recording you already have, tap **Import Audio File…**.
 
 ## Troubleshooting

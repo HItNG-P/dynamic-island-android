@@ -91,7 +91,9 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // Pick up modules installed, removed or changed while we were away (publishes only real changes).
-        ModuleRegistry.rescan()
+        // start() is idempotent; it also re-registers the package receiver if the accessibility service
+        // stopped ModuleRegistry while this screen stayed alive.
+        ModuleRegistry.start(this)
         tabs[current].refresh()
         if (!Setup.ready(this)) bar.badge(TAB_ISLAND, "!")
     }

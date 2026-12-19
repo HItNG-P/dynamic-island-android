@@ -2,8 +2,9 @@
 """CI guard: every version in the build files is documented.
 
 - the island app's versionName has a "## <version>" heading in CHANGELOG.md
-- ROADMAP.md mentions the app's major.minor (e.g. 1.9)
-- each module's versionName matches docs/features.json (so the website shows the right version)
+- ROADMAP.md mentions the app's major.minor (e.g. 3.0)
+- official modules are libraries built into the app (no separate module APKs); entries in
+  docs/features.json marked "builtIn" must point at an existing library module directory
 - every screenshot referenced from README.md and docs/index.html exists
 """
 import json, pathlib, re, sys
@@ -30,13 +31,18 @@ for m in features["modules"]:
     build = ROOT / "modules" / m["id"] / "build.gradle.kts"
     if not build.exists():
         errors.append(f"docs/features.json lists module '{m['id']}' but modules/{m['id']} doesn't exist"); continue
-    v = version_of(build.relative_to(ROOT))
-    if v != m["version"]:
-        errors.append(f"modules/{m['id']} is {v} but docs/features.json says {m['version']}")
+    text = build.read_text(encoding="utf-8")
+    if m.get("builtIn"):
+        # Built-in features ship inside the single APK; their version is the app version.
+        if "com.android.library" not in text:
+            errors.append(f"modules/{m['id']} is marked builtIn in docs/features.json but is still an application module")
+    else:
+        v = version_of(build.relative_to(ROOT))
+        if v is None:
+            errors.append(f"modules/{m['id']} is a library (no versionName) but docs/features.json does not mark it builtIn")
+        elif v != m["version"]:
+            errors.append(f"modules/{m['id']} is {v} but docs/features.json says {m['version']}")
 listed = {m["id"] for m in features["modules"]}
-for d in (ROOT / "modules").iterdir():
-    if (d / "src/main/AndroidManifest.xml").exists() and "com.android.application" in (d / "build.gradle.kts").read_text() and d.name not in listed:
-        errors.append(f"module app modules/{d.name} is missing from docs/features.json")
 
 for rel in ["README.md", "docs/index.html"]:
     text = (ROOT / rel).read_text(encoding="utf-8")

@@ -5,8 +5,9 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -18,7 +19,6 @@ object Diag {
     private const val TAG = "AiEngine"
     private const val MAX_LINES = 300
     @Volatile private var file: File? = null
-    private val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
 
     fun init(ctx: Context) { file = File(ctx.filesDir, "diagnostics.log") }
 
@@ -26,17 +26,20 @@ object Diag {
         Log.i(TAG, msg)
         val f = file ?: return
         runCatching {
-            val lines = (if (f.exists()) f.readLines() else emptyList()) + "${time.format(Date())}  $msg"
+            val lines = (if (f.exists()) f.readLines() else emptyList()) + "${stamp()}  $msg"
             f.writeText(lines.takeLast(MAX_LINES).joinToString("\n") + "\n")
         }
     }
 
-    /** One finished request, shown on the AI Engine screen. */
-    fun record(ctx: Context, model: String, result: String) {
+    /**
+     * One finished request, shown on the AI Engine screen. Runs are read, changed and written back, so
+     * this is synchronized with itself (and with [log], which it calls).
+     */
+    @Synchronized fun record(ctx: Context, model: String, result: String) {
         log("run $model: $result")
         val sp = ctx.getSharedPreferences("diag", Context.MODE_PRIVATE)
         val runs = (sp.getString("runs", "") ?: "").split('\n').filter { it.isNotBlank() }
-        sp.edit().putString("runs", (runs + "${time.format(Date())} · $model · $result").takeLast(8).joinToString("\n")).apply()
+        sp.edit().putString("runs", (runs + "${stamp()} · $model · $result").takeLast(8).joinToString("\n")).apply()
     }
 
     fun runs(ctx: Context): List<String> =
@@ -94,3 +97,10 @@ object Diag {
         return sb.toString()
     }
 }
+
+private val STAMP = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss", Locale.US)
+
+/** A local timestamp for the diagnostics log. [DateTimeFormatter] is thread-safe (unlike SimpleDateFormat). */
+internal fun diagStamp(at: Instant, zone: ZoneId = ZoneId.systemDefault()): String = STAMP.format(at.atZone(zone))
+
+private fun stamp(): String = diagStamp(Instant.now())

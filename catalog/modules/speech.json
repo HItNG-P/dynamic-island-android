@@ -19,5 +19,6 @@
       "reason": "Shows download progress"
     }
   ],
-  "privacy": "Audio and transcripts stay on the phone. The internet is only used to download a model you choose."
+  "privacy": "Audio and transcripts stay on the phone. The internet is only used to download a model you choose.",
+  "builtIn": true
 }

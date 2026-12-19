@@ -60,7 +60,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         t("Tool names", 18f, bold = true)
-        t("Two tools you can add in Dynamic Island → Island tools. Tapping one broadcasts com.ajit.dynamicisland.automation.TOOL with extra tool=a or b. Changes apply after you re-approve the module.", 13f, alpha = 0.7f)
+        t("Two tools you can add in Dynamic Island → Island tools. Tapping one sends com.ajit.dynamicisland.automation.TOOL with extra tool=a or b to the app set under \"Where events go\". Changes apply after you re-approve the module.", 13f, alpha = 0.7f)
         for (tool in listOf("a", "b")) {
             val til = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply { hint = "Tool ${tool.uppercase()} name" }
             val et = TextInputEditText(til.context).apply { setText(Store.label(this@SettingsActivity, tool)) }
@@ -68,8 +68,26 @@ class SettingsActivity : AppCompatActivity() {
             til.addView(et); c.addView(til)
         }
 
+        t("Where events go", 18f, bold = true)
+        t("Tool taps, card buttons and typed replies are sent only to the app you choose here, so other apps can't listen for them. Enter the automation app's package name — Tasker: net.dinglisch.android.taskerm · MacroDroid: com.arlosoft.macrodroid · Automate: com.llamalab.automate. Leave it empty to turn events off.", 13f, alpha = 0.7f)
+        val targetTil = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply { hint = "Receiving app package (e.g. net.dinglisch.android.taskerm)" }
+        val targetEt = TextInputEditText(targetTil.context).apply {
+            setText(Store.target(this@SettingsActivity).orEmpty()); isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        targetTil.addView(targetEt); c.addView(targetTil)
+        btn("Save event app") {
+            val raw = targetEt.text?.toString()?.trim().orEmpty()
+            val target = EventTarget.parse(raw)
+            when {
+                raw.isNotEmpty() && target == null -> toast("That isn't a package name (e.g. net.dinglisch.android.taskerm)")
+                target == null -> { Store.setTarget(this, null); toast("Events are off: no app chosen") }
+                else -> { Store.setTarget(this, target); targetEt.setText(target); toast("Events will go to $target") }
+            }
+        }
+
         t("How to send a card", 18f, bold = true)
-        t("Send a broadcast intent to package com.ajit.dynamicisland.module.automation, class .CommandReceiver, action com.ajit.dynamicisland.automation.SHOW, with these extras:", 13f, alpha = 0.8f)
+        t("Send a broadcast intent to the Dynamic Island app (package com.ajit.dynamicisland), class com.ajit.dynamicisland.module.automation.CommandReceiver, action com.ajit.dynamicisland.automation.SHOW, with these extras:", 13f, alpha = 0.8f)
         t("""key        your secret key (required)
 title      text (required)
 text       second line
@@ -88,10 +106,10 @@ button1..3 / button1_url..3_url
 reply      label of a reply button (text comes back in EVENT)""", 12f, mono = true)
         t("Remove: action …automation.REMOVE with key and id.", 13f, alpha = 0.8f)
         t("adb example", 16f, bold = true)
-        val example = "adb shell am broadcast -n com.ajit.dynamicisland.module.automation/.CommandReceiver -a com.ajit.dynamicisland.automation.SHOW --es key ${Store.key(this)} --es title \"Washing machine\" --es text \"Done in 12 min\" --ei countdown 720 --es icon home --ez peek true"
+        val example = "adb shell am broadcast -n com.ajit.dynamicisland/com.ajit.dynamicisland.module.automation.CommandReceiver -a com.ajit.dynamicisland.automation.SHOW --es key ${Store.key(this)} --es title \"Washing machine\" --es text \"Done in 12 min\" --ei countdown 720 --es icon home --ez peek true"
         t(example, 12f, mono = true)
         btn("Copy adb example") { copy(example) }
-        t("Tasker: Action → System → Send Intent. Action, Package and Class as above; Extras as key:value lines; Target: Broadcast Receiver.\nEvents back from the island: Event → System → Intent Received, action com.ajit.dynamicisland.automation.TOOL or …EVENT.", 13f, alpha = 0.8f)
+        t("Tasker: Action → System → Send Intent. Action, Package and Class as above; Extras as key:value lines; Target: Broadcast Receiver.\nEvents back from the island: choose Tasker's package (net.dinglisch.android.taskerm) under \"Where events go\" above, then Event → System → Intent Received, action com.ajit.dynamicisland.automation.TOOL or …EVENT. Events go only to the chosen app, so other apps can't read your replies.", 13f, alpha = 0.8f)
         setContentView(scroll)
     }
 

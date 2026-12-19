@@ -27,7 +27,10 @@ class RecordActivity : AppCompatActivity() {
             RecorderService.State.RECORDING, RecorderService.State.PAUSED, RecorderService.State.STARTING -> {
                 RecorderService.command(this, RecorderService.ACTION_STOP); finish(); return
             }
-            RecorderService.State.SAVING -> { finish(); return }
+            RecorderService.State.SAVING -> {
+                Toast.makeText(this, "Wait for the current recording to finish saving.", Toast.LENGTH_LONG).show()
+                finish(); return
+            }
             RecorderService.State.TRANSCRIBING -> {
                 Toast.makeText(this, "Still writing the last transcript. Try again when it's done, or cancel it in the island.", Toast.LENGTH_LONG).show()
                 finish(); return

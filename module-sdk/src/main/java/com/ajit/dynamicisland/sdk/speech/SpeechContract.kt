@@ -6,6 +6,10 @@ object SpeechContract {
     const val ENGINE_PACKAGE = "com.ajit.dynamicisland.module.speech"
     const val ACTION_ENGINE = "com.ajit.dynamicisland.action.SPEECH_ENGINE"
 
+    /** Single-APK integration: built-in Speech Pack service/activity inside the host package (:speech). */
+    const val BUILT_IN_SERVICE = "com.ajit.dynamicisland.module.speech.SpeechService"
+    const val BUILT_IN_ACTIVITY = "com.ajit.dynamicisland.module.speech.MainActivity"
+
     // ---- status() ----
     const val S_READY = "ready"            // Boolean: a model is downloaded
     const val S_MODEL = "model"            // String: display name

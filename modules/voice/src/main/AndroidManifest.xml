@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Microphone: only this module asks for it. The Dynamic Island app never can. -->
+    <!-- Microphone: requested at runtime from the Meeting Notes screen of the host app. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -12,7 +12,8 @@
     <!-- Only used to download the speech model once (Moonshine CDN). Audio and transcripts never leave the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- See the Speech Pack (Hindi), the AI Engine (notes) and Android's own speech recognizer. -->
+    <!-- See the Speech Pack, the AI Engine and Android's own speech recognizer. The built-in engines
+         are resolved in the host app; the external package entries keep third-party installs working. -->
     <queries>
         <package android:name="com.ajit.dynamicisland.module.speech" />
         <package android:name="com.ajit.dynamicisland.module.ai" />
@@ -21,21 +22,17 @@
         </intent>
     </queries>
 
-    <application
-        android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="Island · Meeting Notes"
-        android:theme="@style/Theme.Module">
-
+    <application>
         <service
             android:name=".VoiceModule"
-            android:exported="true"
+            android:exported="false"
+            android:process=":voice"
             android:label="Meeting Notes">
             <intent-filter>
                 <action android:name="com.ajit.dynamicisland.action.MODULE" />
             </intent-filter>
             <meta-data android:name="com.ajit.dynamicisland.module.DESCRIPTION"
-                android:value="Record meetings from the island, or import audio, and get an on-device transcript in English, Hindi or Hinglish, then AI notes (summary, decisions, action items) with the AI Engine module. Audio, transcripts and notes stay on your phone." />
+                android:value="Record meetings from the island, or import audio, and get an on-device transcript in English, Hindi or Hinglish, then AI notes (summary, decisions, action items). Audio, transcripts and notes stay on your phone." />
             <meta-data android:name="com.ajit.dynamicisland.module.SETTINGS_ACTIVITY" android:value=".MainActivity" />
             <meta-data android:name="com.ajit.dynamicisland.module.DEVELOPER" android:value="Ajit Kumar Pal" />
         </service>
@@ -43,33 +40,20 @@
         <service
             android:name=".RecorderService"
             android:exported="false"
+            android:process=":voice"
             android:foregroundServiceType="microphone|dataSync" />
 
-        <activity android:name=".MainActivity" android:exported="true" android:label="Meeting Notes" />
-
-        <!-- App-drawer entry. An alias (not the activity itself) so the island can hide the icon while
-             the module stays reachable from the island (IslandContract.LAUNCHER_ALIAS). -->
-        <activity-alias
-            android:name=".Launcher"
-            android:targetActivity=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        <activity android:name=".MainActivity" android:exported="false" android:process=":voice" android:label="Meeting Notes" android:theme="@style/Theme.Module.Voice" />
 
         <!-- Opened by the island's "Record" tool: a visible screen is what lets Android start the mic. -->
         <activity
             android:name=".RecordActivity"
-            android:exported="true"
-            android:permission="com.ajit.dynamicisland.permission.HOST"
+            android:exported="false"
+            android:process=":voice"
             android:excludeFromRecents="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Module.Translucent" />
+            android:theme="@style/Theme.Module.Voice.Translucent" />
 
-        <!-- Only the island (and this app) can open these: no other app can switch the mic on or open a transcript. -->
-        <activity android:name=".TranscriptActivity" android:exported="true" android:label="Transcript"
-            android:permission="com.ajit.dynamicisland.permission.HOST" />
+        <activity android:name=".TranscriptActivity" android:exported="false" android:process=":voice" android:label="Transcript" android:theme="@style/Theme.Module.Voice" />
     </application>
 </manifest>

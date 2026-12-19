@@ -9,3 +9,5 @@ keystore.properties
 .kotlin/
 __pycache__/
 _site/
+
+dist/

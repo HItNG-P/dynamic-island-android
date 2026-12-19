@@ -183,32 +183,38 @@ class ScreenCapture(
                 val bytes = ByteBuffer.allocate(n * 2).order(ByteOrder.nativeOrder())
                 var samples = 0L
                 val baseUs = System.nanoTime() / 1000
+                var audioOk = true
                 while (!stopping && !failed) {
-                    var got = n
-                    records.forEachIndexed { i, r -> got = minOf(got, readFully(r, bufs[i], n)) }
-                    if (got <= 0) continue
-                    val pcm = if (bufs.size == 2) Mix.add(bufs[0], bufs[1], got, mixed) else bufs[0]
-                    bytes.clear(); bytes.asShortBuffer().put(pcm, 0, got)
-                    val pts = baseUs + samples * 1_000_000L / Plan.SAMPLE_RATE
-                    samples += got
-                    feed(enc, bytes, got * 2, pts, eos = false)
-                    drain(enc, isVideo = false, untilEos = false)
+                    val counts = IntArray(records.size)
+                    records.forEachIndexed { i, r -> counts[i] = readFully(r, bufs[i], n) }
+                    val got = AudioPump.combine(counts)
+                    when (AudioPump.step(got)) {
+                        AudioPump.Step.DROP_AUDIO -> { audioOk = false; break }
+                        AudioPump.Step.FINISH -> break
+                        AudioPump.Step.ENCODE -> {
+                            val pcm = if (bufs.size == 2) Mix.add(bufs[0], bufs[1], got, mixed) else bufs[0]
+                            bytes.clear(); bytes.asShortBuffer().put(pcm, 0, got)
+                            val pts = baseUs + samples * 1_000_000L / Plan.SAMPLE_RATE
+                            samples += got
+                            feed(enc, bytes, got * 2, pts, eos = false)
+                            drain(enc, isVideo = false, untilEos = false)
+                        }
+                    }
                 }
-                feed(enc, null, 0, baseUs + samples * 1_000_000L / Plan.SAMPLE_RATE, eos = true)
-                drain(enc, isVideo = false, untilEos = true)
+                if (audioOk) {
+                    feed(enc, null, 0, baseUs + samples * 1_000_000L / Plan.SAMPLE_RATE, eos = true)
+                    drain(enc, isVideo = false, untilEos = true)
+                } else {
+                    // A dead record must not hold the muxer back: stop adding audio and let video finish alone.
+                    dropAudio(IllegalStateException("AudioRecord read failed"))
+                }
             } catch (e: Exception) { if (!stopping) dropAudio(e) }
         }, "screen-audio").apply { start() }
     }
 
-    private fun readFully(r: AudioRecord, buf: ShortArray, n: Int): Int {
-        var off = 0
-        while (off < n && !stopping) {
-            val k = r.read(buf, off, n - off)
-            if (k < 0) return -1
-            off += k
-        }
-        return off
-    }
+    /** Reads up to [n] shorts; -1 if the record failed (a negative AudioRecord.read error, or no progress). */
+    private fun readFully(r: AudioRecord, buf: ShortArray, n: Int): Int =
+        AudioPump.readInto(buf, n, { stopping }) { b, off, count -> r.read(b, off, count) }
 
     private fun feed(enc: MediaCodec, data: ByteBuffer?, size: Int, pts: Long, eos: Boolean) {
         val i = enc.dequeueInputBuffer(20_000)

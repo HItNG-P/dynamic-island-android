@@ -5,9 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** A saved meeting: filesDir/recordings/<id>/{audio.m4a, transcript.json}. App-private, excluded from backup. */
+/**
+ * A saved meeting: filesDir/recordings/<id>/{audio.m4a, transcript.json}. App-private, excluded from backup.
+ * [autoTitle] is the title the app gave it at creation (the default "Meeting · …" or the imported file's
+ * name); while [title] still equals it, the person hasn't renamed the meeting, so AI notes may replace it.
+ */
 data class Recording(val id: String, val title: String, val startedAt: Long, val durationMs: Long, val lines: List<Line>, val model: String,
-                     val language: String = "en", val imported: Boolean = false) {
+                     val language: String = "en", val imported: Boolean = false, val autoTitle: String = "") {
     /** audio.m4a for recordings; imported files keep their own format (audio.mp3, audio.ogg, …). */
     fun audio(ctx: Context): File = Recordings.dir(ctx, id).listFiles { f -> f.name.startsWith("audio.") && !f.name.endsWith(".tmp") }?.firstOrNull()
         ?: File(Recordings.dir(ctx, id), "audio.m4a")
@@ -23,7 +27,7 @@ object Recordings {
         val d = dir(ctx, r.id).apply { mkdirs() }
         val json = JSONObject()
             .put("title", r.title).put("startedAt", r.startedAt).put("durationMs", r.durationMs).put("model", r.model)
-            .put("language", r.language).put("imported", r.imported)
+            .put("language", r.language).put("imported", r.imported).put("autoTitle", r.autoTitle)
             .put("lines", JSONArray().apply { r.lines.forEach { put(JSONObject().put("t", it.startMs).put("s", it.text)) } })
         val tmp = File(d, "transcript.json.tmp")
         tmp.writeText(json.toString())
@@ -36,7 +40,7 @@ object Recordings {
         Recording(
             id, o.optString("title", "Meeting"), o.optLong("startedAt"), o.optLong("durationMs"),
             (0 until arr.length()).map { arr.getJSONObject(it).let { l -> Line(l.optLong("t"), l.optString("s")) } },
-            o.optString("model"), o.optString("language", "en"), o.optBoolean("imported", false),
+            o.optString("model"), o.optString("language", "en"), o.optBoolean("imported", false), o.optString("autoTitle", ""),
         )
     } catch (e: Exception) { null }
 

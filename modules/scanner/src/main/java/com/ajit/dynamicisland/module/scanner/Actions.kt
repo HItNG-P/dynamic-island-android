@@ -66,15 +66,24 @@ object Actions {
     }
 
     private fun joinWifi(ctx: Context, w: Payload.Wifi) {
-        val b = WifiNetworkSuggestion.Builder().setSsid(w.ssid).setIsHiddenSsid(w.hidden)
-        when {
-            w.password == null -> Unit
-            w.security == "WPA3" -> b.setWpa3Passphrase(w.password)
-            w.security == "WEP" -> { copy(ctx, w.password, sensitive = true); start(ctx, Intent(Settings.Panel.ACTION_WIFI)); return } // Android can't add WEP networks for apps
-            else -> b.setWpa2Passphrase(w.password)
+        // Android can't add WEP networks for apps: copy the password and open Wi-Fi settings instead.
+        if (w.security == "WEP" && w.password != null) { copy(ctx, w.password, sensitive = true); start(ctx, Intent(Settings.Panel.ACTION_WIFI)); return }
+        val reason = WifiRules.rejectReason(w)
+        if (reason != null) {
+            Toast.makeText(ctx, "Invalid Wi-Fi code: $reason", Toast.LENGTH_LONG).show()
+            return
         }
-        // Android's own "Save this network?" sheet (Android 11+).
-        start(ctx, Intent(Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(b.build())))
+        // Setters and build() throw IllegalArgumentException on a code Android refuses; never crash the screen.
+        runCatching {
+            val b = WifiNetworkSuggestion.Builder().setSsid(w.ssid).setIsHiddenSsid(w.hidden)
+            when {
+                w.password == null -> Unit
+                w.security == "WPA3" -> b.setWpa3Passphrase(w.password)
+                else -> b.setWpa2Passphrase(w.password)
+            }
+            // Android's own "Save this network?" sheet (Android 11+).
+            start(ctx, Intent(Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(b.build())))
+        }.onFailure { Toast.makeText(ctx, "Invalid Wi-Fi code", Toast.LENGTH_LONG).show() }
     }
 
     fun copy(ctx: Context, text: String, sensitive: Boolean = false) {

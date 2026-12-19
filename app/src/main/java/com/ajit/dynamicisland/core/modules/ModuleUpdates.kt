@@ -13,7 +13,7 @@ import org.json.JSONArray
  * Updater, which checks every download, so nothing here has to be trusted.
  */
 object ModuleUpdates {
-    data class Pending(val pkg: String, val name: String, val version: String)
+    data class Pending(val pkg: String, val name: String, val version: String, val versionCode: Long = -1L)
 
     const val FILE = "updates.json"
     const val UPDATER = "com.ajit.dynamicisland.module.updater"
@@ -29,7 +29,8 @@ object ModuleUpdates {
         val list = try {
             val uri = Uri.parse("content://${SignedCatalog.PROVIDER_AUTHORITY}/$FILE")
             val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().takeIf { b -> b.size < 64 * 1024 }?.toString(Charsets.UTF_8) }
-            if (text == null) emptyList() else parse(text).filter { p -> stillOlder(ctx, p) }
+            // Official modules are built into this APK now: they are updated with the app, never listed here.
+            if (text == null) emptyList() else parse(text).filter { p -> !BuiltIns.isBuiltIn(p.pkg) && stillOlder(ctx, p) }
         } catch (e: Exception) { emptyList() } // no Updater, turned off, or no check yet
         cache = list; loadedAt = System.currentTimeMillis()
         return list
@@ -40,18 +41,26 @@ object ModuleUpdates {
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val pkg = o.optString("package").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Pending(pkg, o.optString("name", pkg), o.optString("versionName"))
+            Pending(pkg, o.optString("name", pkg), o.optString("versionName"), o.optLong("versionCode", -1L))
         }
     }
 
     /** The file can be a day old: drop apps updated (or removed) since. */
     private fun stillOlder(ctx: Context, p: Pending): Boolean = try {
-        val code = ctx.packageManager.getPackageInfo(p.pkg, 0).versionName
-        code != p.version
+        val info = ctx.packageManager.getPackageInfo(p.pkg, 0)
+        // Prefer versionCode when the Updater provides it (a versionName can stay the same while the
+        // build number increases); fall back to versionName for older updater versions.
+        if (p.versionCode >= 0) info.longVersionCode < p.versionCode else info.versionName != p.version
     } catch (e: Exception) { false }
 
     /** Open the Updater's Software Update screen (where the download is checked and installed). */
     fun openUpdater(ctx: Context): Boolean = try {
-        ctx.startActivity(Intent().setComponent(ComponentName(UPDATER, "$UPDATER.MainActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        val app = ctx.applicationContext
+        val cls = if (BuiltIns.isBuiltIn(UPDATER)) BuiltIns.spec(UPDATER)?.mainActivity else "$UPDATER.MainActivity"
+        if (cls != null) {
+            // Built-in Updater lives in the host package; third-party installs keep their own package.
+            val pkg = if (BuiltIns.isBuiltIn(UPDATER)) app.packageName else UPDATER
+            app.startActivity(Intent().setComponent(ComponentName(pkg, cls)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        } else false
     } catch (e: Exception) { false }
 }

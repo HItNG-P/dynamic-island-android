@@ -1,10 +1,12 @@
 package com.ajit.dynamicisland.ui
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.media.session.PlaybackState
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
@@ -25,6 +27,10 @@ import com.ajit.dynamicisland.core.IslandActivity
 import com.ajit.dynamicisland.core.Kind
 import com.ajit.dynamicisland.core.chronoText
 import com.ajit.dynamicisland.core.formatClock
+import com.ajit.dynamicisland.core.sysmon.SystemMonitor
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import java.util.Locale
 
 /** Builds the compact (pill) and expanded (card) content for an activity. */
 class ContentBinder(private val ctx: Context, private val host: Host) {
@@ -184,9 +190,15 @@ class ContentBinder(private val ctx: Context, private val host: Host) {
             col.addView(inputRow(input, a.accent), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(12) })
         } else {
             val canOpen = a.contentIntent != null || a.packageName != ctx.packageName
-            val base = if (hidden) emptyList() else a.actions
+            val all = if (hidden) emptyList() else a.actions
             // Always offer an explicit "Open" so tapping the island can be used just to preview.
-            val acts = if (canOpen && a.onTap == null) base.take(2) + IslandAction("Open", onClick = { host.open(a) }) else base.take(3)
+            val open = if (canOpen && a.onTap == null) IslandAction("Open", onClick = { host.open(a) }) else null
+            // Universal "Mark read" (every app, not only SMS): keep a guaranteed slot for it, after the
+            // app's own top actions. Up to 4 buttons: 2 app actions + Mark read + Open.
+            val read = all.firstOrNull { it.id == com.ajit.dynamicisland.service.NotificationActions.MARK_READ_ID }
+            val rest = all.filter { it.id != com.ajit.dynamicisland.service.NotificationActions.MARK_READ_ID }
+            val acts = if (hidden) listOfNotNull(open).take(1)
+                else (rest.take(2) + listOfNotNull(read, open)).take(4)
             if (acts.isNotEmpty() && a.kind != Kind.MEDIA) {
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 acts.forEach { act ->
@@ -310,6 +322,122 @@ class ContentBinder(private val ctx: Context, private val host: Host) {
         }
         row.addView(close, LinearLayout.LayoutParams(dp(40), dp(44)))
         return row
+    }
+
+    // ------------------------------------------------------------------ system monitor panel
+
+    private fun openSettings(action: String) {
+        try { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+    }
+
+    /** Live CPU / RAM / battery / running-apps panel (refreshed once a second by the overlay). */
+    fun buildSystemMonitor(topPad: Int, s: SystemMonitor.Snapshot): View {
+        val col = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), topPad, dp(18), dp(14))
+        }
+        col.addView(label("System Monitor", pal.fg3, 12f).apply { gravity = Gravity.CENTER; isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        fun dataRow(title: String, value: String, detail: String?) {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7)); minimumHeight = dp(40) }
+            row.addView(label(title, pal.fg2, 13f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val right = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+            right.addView(label(value, pal.fg, 14.5f, bold = true).apply { gravity = Gravity.END })
+            if (detail != null) right.addView(label(detail, pal.fg3, 11.5f).apply { gravity = Gravity.END })
+            row.addView(right)
+            row.contentDescription = "$title: $value" + (detail?.let { ", $it" } ?: "")
+            col.addView(row)
+        }
+
+        dataRow(
+            "CPU",
+            s.cpuPercent?.let { "${it.roundToInt()}%" } ?: "Unavailable",
+            if (s.cpuPercent == null) "this phone hides /proc/stat" else "across all cores · last second",
+        )
+        dataRow("RAM", "${SystemMonitor.formatBytes(ctx, s.ramUsed)} / ${SystemMonitor.formatBytes(ctx, s.ramTotal)}", "used of total")
+        val battery = listOfNotNull(
+            s.batteryPercent?.let { "$it%" },
+            if (s.charging) "Charging" else "Discharging",
+            s.tempC?.let { "%.1f°C".format(Locale.US, it) },
+            s.health,
+        ).joinToString(" · ")
+        dataRow("Battery", battery.ifBlank { "Unavailable" },
+            s.currentMa?.let { (if (it >= 0) "+" else "−") + abs(it) + " mA" } ?: "current not reported by this phone")
+
+        col.addView(label("Running / recent apps", pal.fg3, 12f),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        if (s.runningApps.isEmpty()) {
+            col.addView(label(
+                if (s.usageAccess) "No app used in the last 15 minutes." else "Allow Usage Access to list running and recent apps.",
+                pal.fg2, 13f, maxLines = 2,
+            ), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        } else {
+            s.runningApps.forEach { app ->
+                col.addView(label("• $app", pal.fg, 13f, maxLines = 1),
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+            }
+            if (!s.usageAccess) col.addView(label("Foreground app only. Allow Usage Access for all running apps.", pal.fg3, 11.5f, maxLines = 2),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
+        if (!s.usageAccess) {
+            col.addView(
+                actionButton(IslandAction("Allow Usage Access", onClick = { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }), null),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(10) },
+            )
+        }
+        return col
+    }
+
+    // ------------------------------------------------------------------ cast panel
+
+    /** Cast routes known to the system + a shortcut to Android's Cast settings. */
+    fun buildCast(topPad: Int, s: com.ajit.dynamicisland.core.cast.CastMonitor.State): View {
+        val col = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), topPad, dp(18), dp(14))
+        }
+        col.addView(label("Cast", pal.fg3, 12f).apply { gravity = Gravity.CENTER; isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        col.addView(
+            label(if (s.casting) "Casting to ${s.selectedName ?: "TV or speaker"}" else "Not casting", pal.fg, 16f, bold = true),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) },
+        )
+        col.addView(
+            label("Routes come from Android's MediaRouter. Connect, switch or disconnect in Cast settings.", pal.fg2, 12.5f, maxLines = 3),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) },
+        )
+        if (s.routes.isEmpty()) {
+            col.addView(label("No cast devices are visible to apps right now. Cast settings can still find your TV or speaker.", pal.fg2, 13f, maxLines = 3),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        } else {
+            s.routes.take(6).forEach { r ->
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, dp(8)); minimumHeight = dp(48)
+                    setOnClickListener { openSettings(Settings.ACTION_CAST_SETTINGS) }
+                    contentDescription = "${r.name}${if (r.selected) ", connected" else ""}. Opens Cast settings"
+                }
+                val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(label(r.name, pal.fg, 14.5f, bold = r.selected))
+                val sub = when {
+                    r.selected -> "Connected"
+                    !r.description.isNullOrBlank() -> r.description
+                    else -> "Available"
+                }
+                texts.addView(label(sub, pal.fg2, 12.5f))
+                row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                if (r.selected) row.addView(View(ctx).apply { background = circle(Colors.GREEN) }, LinearLayout.LayoutParams(dp(8), dp(8)))
+                col.addView(row)
+            }
+        }
+        col.addView(
+            actionButton(IslandAction("Cast settings", style = ActionStyle.POSITIVE, onClick = {
+                com.ajit.dynamicisland.core.cast.CastMonitor.openSettings(ctx)
+            }), null),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(10) },
+        )
+        return col
     }
 
     // ------------------------------------------------------------------ tools panel

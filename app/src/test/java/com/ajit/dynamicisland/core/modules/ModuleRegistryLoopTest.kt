@@ -44,7 +44,8 @@ class ModuleRegistryLoopTest {
     @Test fun rescanWithoutChangesPublishesNothingNew() {
         ModuleRegistry.start(ctx)
         val first = ModuleRegistry.modules.value
-        assertEquals(listOf(pkg), first.map { it.pkg })
+        // Built-in official modules are always listed as well; this test is about the installed add-on.
+        assertEquals(listOf(pkg), first.filter { !it.builtIn }.map { it.pkg })
         repeat(5) {
             // A real PackageManager returns a new Drawable for every getApplicationIcon call.
             shadowOf(ctx.packageManager).setApplicationIcon(pkg, android.graphics.drawable.ColorDrawable(it))
@@ -56,9 +57,9 @@ class ModuleRegistryLoopTest {
 
     @Test fun iconIsReusedAcrossScans() {
         ModuleRegistry.start(ctx)
-        val icon = ModuleRegistry.modules.value.single().icon
+        val icon = ModuleRegistry.modules.value.single { !it.builtIn }.icon
         shadowOf(ctx.packageManager).setApplicationIcon(pkg, android.graphics.drawable.ColorDrawable(1))
         ModuleRegistry.rescan()
-        assertSame(icon, ModuleRegistry.modules.value.single().icon)
+        assertSame(icon, ModuleRegistry.modules.value.single { !it.builtIn }.icon)
     }
 }

@@ -12,9 +12,22 @@ object WPrefs {
     fun lat(c: Context) = sp(c).getFloat("lat", 0f).toDouble()
     fun lon(c: Context) = sp(c).getFloat("lon", 0f).toDouble()
     fun useLocation(c: Context) = sp(c).getBoolean("use_location", false)
-    fun setPlace(c: Context, name: String, lat: Double, lon: Double, fromLocation: Boolean) = sp(c).edit()
-        .putString("place", name).putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).putBoolean("use_location", fromLocation)
-        .remove("forecast").remove("air").apply()
+    /**
+     * Saves the chosen place. A different place starts with fresh alert memory, otherwise the old
+     * place's rain/air throttle would swallow the new place's first alert. Saving the same place
+     * again keeps the memory so re-selecting it doesn't repeat today's alert.
+     */
+    fun setPlace(c: Context, name: String, lat: Double, lon: Double, fromLocation: Boolean) {
+        val prefs = sp(c)
+        val samePlace = prefs.contains("lat") && prefs.getString("place", null) == name &&
+            Math.abs(prefs.getFloat("lat", 0f) - lat.toFloat()) < 1e-4f &&
+            Math.abs(prefs.getFloat("lon", 0f) - lon.toFloat()) < 1e-4f
+        val e = prefs.edit()
+            .putString("place", name).putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).putBoolean("use_location", fromLocation)
+            .remove("forecast").remove("air")
+        if (!samePlace) e.remove("rain_at").remove("air_cat").remove("air_day")
+        e.apply()
+    }
 
     // ---- options ----
     fun fahrenheit(c: Context) = sp(c).getBoolean("fahrenheit", java.util.Locale.getDefault().country in setOf("US", "LR", "MM"))

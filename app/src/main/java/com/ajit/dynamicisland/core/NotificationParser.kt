@@ -11,7 +11,23 @@ import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.ajit.dynamicisland.service.NotificationActions
 import java.util.Objects
+
+/**
+ * Which colour a notification action button gets, by its label. Pure Kotlin so it is unit-tested.
+ * Whole words only: "Send" must not read as "End", nor "Unacceptable" as "Accept".
+ */
+internal object ActionStyles {
+    private val POSITIVE = Regex("(?i)\\b(answer|accept|pick[ -]?up)\\b")
+    private val NEGATIVE = Regex("(?i)\\b(decline|reject|hang[ -]?up|end|dismiss)\\b")
+
+    fun of(title: String): ActionStyle = when {
+        POSITIVE.containsMatchIn(title) -> ActionStyle.POSITIVE
+        NEGATIVE.containsMatchIn(title) -> ActionStyle.NEGATIVE
+        else -> ActionStyle.NORMAL
+    }
+}
 
 /** Turns a posted notification into an island activity (or null when it shouldn't show). */
 object NotificationParser {
@@ -84,9 +100,23 @@ object NotificationParser {
         val chrono = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val countDown = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
         val cat = n.category
-        val actions = n.actions?.map { toAction(ctx, it) } ?: emptyList()
+        // Low-battery notices from some skins (e.g. HyperOS) have a "Battery Saver" button whose
+        // PendingIntent switches on Ultra Battery Saver. Don't forward that action: use our own
+        // normal-only Battery Saver handler instead (so tapping it in the island can never enable Ultra).
+        val lowBattery = BatterySaver.isLowBatteryNotification(pkg, title, text)
+        val actions = n.actions?.map { raw ->
+            val t = raw.title?.toString().orEmpty()
+            // Intercept a system/OEM "Battery saver" action even when the notice text is localised.
+            if ((lowBattery || BatterySaver.isSystemPackage(pkg)) && raw.remoteInputs.isNullOrEmpty() && BatterySaver.isNormalBatterySaverAction(t)) {
+                IslandAction(title = t, style = styleFor(t), id = BatterySaver.ACTION_ID,
+                    onClick = { BatterySaver.enableNormal(ctx.applicationContext) })
+            } else toAction(ctx, raw)
+        } ?: emptyList()
         val id = "n:" + sbn.key
         val now = System.currentTimeMillis()
+        // Universal "Mark read": every clearable notification (not only SMS) gets a Mark read action.
+        // For calls it makes no sense, so it is only added below after the call branch.
+        val readActions = withMarkRead(ctx, sbn, actions, sbn.isClearable && !ongoing)
 
         // ---- Calls -------------------------------------------------------------------------
         if (cat == Notification.CATEGORY_CALL || callType != 0) {
@@ -114,7 +144,7 @@ object NotificationParser {
                     id = id, kind = Kind.SYSTEM, packageName = pkg, title = title ?: "Payment", text = text,
                     icon = ctx.getDrawable(com.ajit.dynamicisland.R.drawable.ic_check), tintIcon = true,
                     accent = Colors.GREEN, compactText = AMOUNT.find(all)?.value ?: "Done",
-                    contentIntent = n.contentIntent, appLabel = label,
+                    contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                     peek = true, peekMs = 3500, expiresAt = now + 5000,
                     contentHash = Objects.hash(title?.toString(), text?.toString()),
                 )
@@ -133,7 +163,7 @@ object NotificationParser {
                 icon = ctx.getDrawable(com.ajit.dynamicisland.R.drawable.ic_record), tintIcon = true,
                 accent = Colors.RED, compactText = "REC",
                 chronoBase = if (hasChrono) n.`when` else 0L,
-                contentIntent = n.contentIntent, actions = actions.take(2), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 contentHash = Objects.hash(title?.toString(), n.`when`),
             )
         }
@@ -146,7 +176,7 @@ object NotificationParser {
                 icon = icon, image = large, accent = accent,
                 compactText = ex.getCharSequence("android.shortCriticalText") ?: title,
                 progress = if (pMax > 0) p.toFloat() / pMax else -1f,
-                contentIntent = n.contentIntent, actions = actions.take(2), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 contentHash = Objects.hash(title?.toString(), text?.toString()),
             )
         }
@@ -157,7 +187,7 @@ object NotificationParser {
             return IslandActivity(
                 id = id, kind = Kind.NAVIGATION, packageName = pkg, title = title ?: label, text = text,
                 icon = icon, image = large, accent = Colors.BLUE, compactText = title,
-                contentIntent = n.contentIntent, actions = actions.take(2), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 contentHash = Objects.hash(title?.toString(), text?.toString()),
             )
         }
@@ -168,7 +198,7 @@ object NotificationParser {
             return IslandActivity(
                 id = id, kind = Kind.TIMER, packageName = pkg, title = title ?: label, text = text,
                 icon = icon, image = large, accent = Colors.ORANGE, chronoBase = n.`when`, countDown = countDown,
-                contentIntent = n.contentIntent, actions = actions.take(3), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 contentHash = Objects.hash(title?.toString(), n.`when`, countDown),
             )
         }
@@ -180,7 +210,7 @@ object NotificationParser {
             return IslandActivity(
                 id = id, kind = Kind.PROGRESS, packageName = pkg, title = title ?: label, text = text,
                 icon = icon, image = large, accent = accent, progress = frac, indeterminate = indeterminate,
-                contentIntent = n.contentIntent, actions = actions.take(3), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 contentHash = Objects.hash(title?.toString(), (frac * 100).toInt()),
             )
         }
@@ -212,7 +242,7 @@ object NotificationParser {
             return IslandActivity(
                 id = id, kind = Kind.MESSAGE, packageName = pkg, title = t ?: label, text = body,
                 icon = icon, image = avatar, accent = accent, compactText = t ?: label,
-                contentIntent = n.contentIntent, actions = actions.take(3), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 peek = true, peekMs = peekMs, expiresAt = now + peekMs + 6000,
                 contentHash = Objects.hash(t?.toString(), body?.toString()),
             )
@@ -224,7 +254,7 @@ object NotificationParser {
             return IslandActivity(
                 id = id, kind = Kind.GENERIC, packageName = pkg, title = title ?: label, text = text,
                 icon = icon, image = large, accent = accent, compactText = label,
-                contentIntent = n.contentIntent, actions = actions.take(3), appLabel = label,
+                contentIntent = n.contentIntent, actions = readActions, appLabel = label,
                 peek = true, peekMs = peekMs, expiresAt = now + peekMs + 3000,
                 contentHash = Objects.hash(title?.toString(), text?.toString()),
             )
@@ -245,13 +275,33 @@ object NotificationParser {
         null
     }
 
-    private fun styleFor(title: String): ActionStyle {
-        val t = title.lowercase()
-        return when {
-            listOf("answer", "accept", "pick up").any { it in t } -> ActionStyle.POSITIVE
-            listOf("decline", "reject", "hang up", "end", "dismiss").any { it in t } -> ActionStyle.NEGATIVE
-            else -> ActionStyle.NORMAL
+    private fun styleFor(title: String): ActionStyle = ActionStyles.of(title)
+
+    /**
+     * Give every clearable notification a "Mark read" action, not only SMS:
+     *  - if the app already offers a Read / Mark as read action, reuse its PendingIntent through
+     *    [NotificationActions.markRead] so the app marks its own conversation read;
+     *  - otherwise append "Mark read" which marks the Inbox row and dismisses the notification.
+     * The Inbox history is never removed — only its read flag changes.
+     */
+    private fun withMarkRead(ctx: Context, sbn: StatusBarNotification, actions: List<IslandAction>, clearable: Boolean): List<IslandAction> {
+        if (!clearable) return actions
+        var found = false
+        val mapped = actions.map { act ->
+            if (!found && act.onInput == null && NotificationActions.isReadAction(act.title)) {
+                found = true
+                val explicit = act.intent
+                IslandAction(
+                    title = act.title, style = act.style, id = NotificationActions.MARK_READ_ID,
+                    onClick = { NotificationActions.markRead(ctx.applicationContext, sbn.key, explicit) },
+                )
+            } else act
         }
+        if (found) return mapped
+        return mapped + IslandAction(
+            title = "Mark read", style = ActionStyle.NORMAL, id = NotificationActions.MARK_READ_ID,
+            onClick = { NotificationActions.markRead(ctx.applicationContext, sbn.key, null) },
+        )
     }
 
     private fun toAction(ctx: Context, a: Notification.Action): IslandAction {

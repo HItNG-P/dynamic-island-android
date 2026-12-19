@@ -25,14 +25,14 @@ def readme_features():
     for f in DATA["features"]:
         rows.append(f"| {f['icon']} **{f['title']}** | {f['summary']} |")
     for m in DATA["modules"]:
-        rows.append(f"| {m['icon']} **{m['name']}** (module) | {m['summary']} |")
+        rows.append(f"| {m['icon']} **{m['name']}** (built-in) | {m['summary']} |")
     return "\n".join(rows)
 
 
 def readme_modules():
-    rows = ["| Module | What it adds | Shortcuts it puts in the island and the app | Permissions |", "|---|---|---|---|"]
+    rows = ["| Built-in feature | What it adds | Shortcuts it puts in the island and the app | Permissions |", "|---|---|---|---|"]
     for m in DATA["modules"]:
-        rows.append(f"| {m['icon']} **{m['name']}** {m['version']} | {m['summary']} | {', '.join(m['links'])} | {', '.join(m['permissions'])} |")
+        rows.append(f"| {m['icon']} **{m['name']}** | {m['summary']} | {', '.join(m['links'])} | {', '.join(m['permissions'])} |")
     return "\n".join(rows)
 
 
@@ -48,7 +48,7 @@ def site_modules():
     for m in DATA["modules"]:
         links = "".join(f"<span>{e(l)}</span>" for l in m["links"])
         out.append(
-            f'    <div class="card mod"><div class="ic">{m["icon"]}</div><h3>{e(m["name"])} <small>v{e(m["version"])}</small></h3>'
+            f'    <div class="card mod"><div class="ic">{m["icon"]}</div><h3>{e(m["name"])} <small>{"built-in" if m.get("builtIn") else "v" + e(m["version"])}</small></h3>'
             f'<p>{e(m["summary"])}</p><div class="links">{links}</div>'
             f'<p class="perm">Permissions: {e(", ".join(m["permissions"]))}</p></div>')
     out.append("  </div>")

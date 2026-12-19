@@ -67,6 +67,9 @@ class AiEngineService : Service() {
 object Callers {
     /** Same signing key as this engine, or a trusted Dynamic Island release key. */
     fun allowed(ctx: Context, uid: Int): String? {
+        // Single-APK integration: the host and the built-in modules share one UID across private
+        // processes, so same-UID callers are the app itself.
+        if (uid == android.os.Process.myUid()) return ctx.packageName
         val pm = ctx.packageManager
         val pkgs = pm.getPackagesForUid(uid) ?: return null
         return pkgs.firstOrNull { p ->
@@ -80,6 +83,8 @@ object Callers {
 
 /** Which apps used the engine recently (shown on the main screen, nothing else is kept). */
 object Usage {
-    fun record(ctx: Context, pkg: String) = ctx.getSharedPreferences("usage", Context.MODE_PRIVATE).edit().putLong(pkg, System.currentTimeMillis()).apply()
-    fun all(ctx: Context): Map<String, Long> = ctx.getSharedPreferences("usage", Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap()
+    // Own prefs file: the AI Engine and Speech Pack are now in one APK (different processes), so they
+    // must not share a SharedPreferences file.
+    fun record(ctx: Context, pkg: String) = ctx.getSharedPreferences("ai_usage", Context.MODE_PRIVATE).edit().putLong(pkg, System.currentTimeMillis()).apply()
+    fun all(ctx: Context): Map<String, Long> = ctx.getSharedPreferences("ai_usage", Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> (v as? Long)?.let { k to it } }.toMap()
 }

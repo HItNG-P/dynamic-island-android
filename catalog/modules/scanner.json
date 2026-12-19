@@ -15,5 +15,6 @@
       "reason": "Reads codes and photographs documents, only while a scanner screen is open"
     }
   ],
-  "privacy": "Codes and pages are read on the phone and pictures aren't kept. PDFs are saved in Documents › Dynamic Island. No internet permission."
+  "privacy": "Codes and pages are read on the phone and pictures aren't kept. PDFs are saved in Documents › Dynamic Island. No internet permission.",
+  "builtIn": true
 }

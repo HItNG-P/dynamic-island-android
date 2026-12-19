@@ -50,7 +50,7 @@ def load():
 
 
 def outputs(entries):
-    public = [{k: e[k] for k in ("id", "name", "icon", "package", "summary", "developer", "download", "certSha256") if k in e} for e in entries]
+    public = [{k: e[k] for k in ("id", "name", "icon", "package", "summary", "developer", "download", "certSha256", "builtIn") if k in e} for e in entries]
     catalog = json.dumps(public, indent=1, ensure_ascii=False) + "\n"
     certs = []
     for e in entries:

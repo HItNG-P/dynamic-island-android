@@ -98,15 +98,20 @@ object InboxStore {
 
         n.contentIntent?.let { liveIntents[sbn.key] = it }
         val hash = (title + "\u0000" + body).hashCode()
-        if (lastHashByKey.put(sbn.key, hash) == hash) return // same notification re-posted: not a new entry
+        // Same notification updated with the same text: not a new entry. The key is forgotten when the
+        // notification is removed, so a later re-post with the same key/content is a new entry.
+        if (lastHashByKey.put(sbn.key, hash) == hash) return
         val app = NotificationParser.appLabel(ctx, pkg)
         val posted = sbn.postTime
         val key = sbn.key
         exec.execute {
             try {
                 val db = db(ctx)
-                // Second line of defence against duplicates (e.g. after a restart).
-                db.rawQuery("SELECT 1 FROM entries WHERE nkey=? AND hash=? LIMIT 1", arrayOf(key, hash.toString())).use { if (it.moveToFirst()) return@execute }
+                // Second line of defence against duplicates (e.g. after a restart). Scoped to the same
+                // notification (key + post time): a re-post after a dismissal has a new postTime, so
+                // identical text in a later notification is still kept.
+                db.rawQuery("SELECT 1 FROM entries WHERE nkey=? AND hash=? AND posted=? LIMIT 1",
+                    arrayOf(key, hash.toString(), posted.toString())).use { if (it.moveToFirst()) return@execute }
                 db.insert("entries", null, ContentValues().apply {
                     put("nkey", key); put("pkg", pkg); put("app", app)
                     put("title", Crypto.encrypt(title)); put("body", Crypto.encrypt(body))
@@ -163,11 +168,31 @@ object InboxStore {
     /** Most recent OTP received in the last [withinMs]. */
     fun latestOtp(ctx: Context, withinMs: Long = 15 * 60_000L): String? {
         val since = System.currentTimeMillis() - withinMs
-        return query(ctx, limit = 40).firstOrNull { it.posted >= since && it.otp != null }?.otp
+        return try {
+            // Filter by time in SQL before any row limit: in a busy chat, 40 notifications can easily
+            // arrive after the OTP within 15 minutes and used to hide it from the "Copy OTP" tool.
+            var found: String? = null
+            db(ctx).rawQuery(
+                "SELECT title,body FROM entries WHERE posted >= ? ORDER BY posted DESC LIMIT 500",
+                arrayOf(since.toString()),
+            ).use { c ->
+                while (c.moveToNext() && found == null) {
+                    val t = Crypto.decrypt(c.getBlob(0))
+                    val b = Crypto.decrypt(c.getBlob(1))
+                    found = Otp.extract("$t $b")
+                }
+            }
+            found
+        } catch (e: Exception) { null }
     }
+
+    /** The notification was removed: a future re-post with the same key is a new entry, not a duplicate. */
+    fun forgetKey(key: String) { lastHashByKey.remove(key) }
 
     fun markRead(ctx: Context, id: Long) = write(ctx) { it.execSQL("UPDATE entries SET read=1 WHERE id=$id") }
     fun markAllRead(ctx: Context) = write(ctx) { it.execSQL("UPDATE entries SET read=1") }
+    /** Mark the Inbox row(s) of one notification key as read (universal Mark as Read from the island). */
+    fun markReadByKey(ctx: Context, key: String) = write(ctx) { it.execSQL("UPDATE entries SET read=1 WHERE nkey=?", arrayOf(key)) }
     fun delete(ctx: Context, id: Long) = write(ctx) { it.delete("entries", "id=?", arrayOf(id.toString())) }
     fun clearAll(ctx: Context) = write(ctx) { it.delete("entries", null, null); lastHashByKey.clear() }
 

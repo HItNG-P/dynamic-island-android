@@ -1,6 +1,6 @@
 # Dynamic Island module SDK
 
-Build an add-on for Dynamic Island: a **module** is a small, separate Android app that adds cards, island tools and a tile to the island. People install only the modules they want and grant only the permissions each one needs. The island app itself stays offline.
+Build an add-on for Dynamic Island: a **module** is a small, separate Android app that adds cards, island tools and a tile to the island. People install only the modules they want and grant only the permissions each one needs. Since 3.0 the official features are built into the single Dynamic Island APK; third-party modules are still how other developers extend it. The island works offline and goes online only for features the person enables (model downloads, weather, updates, the signed catalogue) — see [PRIVACY.md](../PRIVACY.md).
 
 | | |
 |---|---|
@@ -23,12 +23,12 @@ implementation("com.github.ajitpal.dynamic-island-android:module-sdk:v2.0.0")
 2. **Declare a service** with the `com.ajit.dynamicisland.action.MODULE` intent filter and a description.
 3. **Extend `IslandModuleService`**: list your `tools`, post `IslandCard`s and an `IslandTile`, handle `onAction`.
 4. **Test** against a debug island with the `TRUST_ANY_HOST` meta-data and **Modules → Allow unverified modules** on. Remove that meta-data before you release.
-5. **Release** a signed APK on GitHub and open a pull request that adds `catalog/modules/<id>.json`. An automated review checks it; once a maintainer merges it, your module appears in **Modules → Get more** within a day for people with the Updater module, and in the next island release for everyone else.
+5. **Release** a signed APK on GitHub and open a pull request that adds `catalog/modules/<id>.json`. An automated review checks it; once a maintainer merges it, the website publishes the signed catalogue and the built-in Updater refreshes it, so your module appears in **Modules → Get more** within a day. The next island release also adds it to the bundled list.
 
 ## How a module talks to the island
 
 ```
- Dynamic Island (host, offline)                 Your module (own app, own permissions)
+ Dynamic Island (host, one APK)                Your module (own app, own permissions)
  ┌─────────────────────────────┐   binds    ┌──────────────────────────────────┐
  │ draws the island            │ ─────────► │ IslandModuleService              │
  │ checks your certificate     │ ◄───────── │ cards · tools · tile · actions   │
@@ -48,6 +48,7 @@ Modules describe content; the island renders it in the person's theme. A module 
 | 2.1 | 1.10 | `IslandContract.ACTION_MODULE_STATE`: told when you're switched on or off |
 | 2.2 | 1.11 | `SpeechClient` / `SpeechContract` (first-party apps) |
 | 2.3 | 2.0 | `SignedCatalog` (used by the island and the Updater for the live module catalogue). Up to three activities show at once; your card may sit in the circle or behind the "+1" badge, so keep `compact` short and the icon clear |
+| 2.3 | 3.0 | No SDK API change. `AiClient` / `SpeechClient` now resolve the engine built into the island first and fall back to an external module; official features are compiled in (listed as Built-in) |
 
 Everything travels as `Bundle`s: new keys are optional and unknown keys are ignored, so older modules keep working. A breaking change would bump `IslandContract.API_VERSION`, and the island keeps supporting older versions.
 

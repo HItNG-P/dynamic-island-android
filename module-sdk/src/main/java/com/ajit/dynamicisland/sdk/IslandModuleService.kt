@@ -170,6 +170,9 @@ object LauncherIcon {
 /** Verifies that a caller is the real Dynamic Island app (package + signing certificate). */
 object HostVerifier {
     fun isTrustedCaller(ctx: Context, uid: Int): Boolean {
+        // Same UID = same APK. Official modules are compiled into the host APK and run in private
+        // processes of the same app (single-APK integration), so their calls are trusted by definition.
+        if (uid == android.os.Process.myUid()) return true
         val pm = ctx.packageManager
         val pkgs = pm.getPackagesForUid(uid) ?: return false
         if (C.HOST_PACKAGE !in pkgs) return false

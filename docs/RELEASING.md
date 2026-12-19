@@ -25,11 +25,11 @@ Modules only trust an island signed with the release key, so releases must be si
    | `KEY_PASSWORD` | `keyPassword` from `keystore.properties` |
 
    Or with the GitHub CLI: `gh secret set KEYSTORE_BASE64 < keystore.b64` and `gh secret set KEYSTORE_PASSWORD` (it prompts for the value).
-3. Keep your offline backup of the `.jks` file. If the key is lost, existing installs can't be updated and every module would need a new key.
+3. Keep your offline backup of the `.jks` file. If the key is lost, existing installs can't be updated (the built-in Updater accepts only builds signed with it) and every module signed by the release key would need a new key.
 
 ## Each release
-1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` (and in any module you changed, plus its entry in `docs/features.json`).
+1. Bump `versionName`/`versionCode` in `app/build.gradle.kts`. Since 3.0 the official modules are library modules built into the app: there are no module versions to bump and no separate module APKs.
 2. Add a `## <version>` section to `CHANGELOG.md` and update `ROADMAP.md`.
-3. `python3 tools/gen_docs.py`, commit, push to `main`. CI must be green.
-4. Tag and push: `git tag v1.9.0 && git push origin v1.9.0`.
-5. The `Release` workflow builds every APK, signs it, checks the certificate, and publishes the GitHub release with notes from the changelog and `update.json` (each app's package, versionCode, file, SHA-256 and size). The Updater module reads `releases/latest/download/update.json`, so **every release must come from this workflow** (a release made by hand without `update.json` is invisible to the Updater). Bump a module's `versionCode` whenever it changes, or the Updater won't offer it. If the secrets are missing it stops instead of publishing unsigned APKs.
+3. If catalog entries changed, run `python3 tools/gen_catalog.py`; run `python3 tools/gen_docs.py`, commit, push to `main`. CI must be green.
+4. Tag and push: `git tag v3.0.0 && git push origin v3.0.0`.
+5. The `Release` workflow builds the single APK, signs it, checks the certificate, and publishes the GitHub release with notes from the changelog and `update.json` (package, versionCode, file, SHA-256 and size). The built-in Updater reads `releases/latest/download/update.json`, so **every release must come from this workflow** (a release made by hand without `update.json` is invisible to the Updater). If the secrets are missing it stops instead of publishing unsigned APKs. Third-party modules are released by their own developers.

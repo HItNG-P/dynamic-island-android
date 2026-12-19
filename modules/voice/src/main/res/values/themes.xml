@@ -1,6 +1,6 @@
 <resources>
     <!-- Same palette as the Dynamic Island app (iPhone-style light and dark). -->
-    <style name="Theme.Module" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.Module.Voice" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/hig_blue_fill</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorAccent">@color/hig_blue_fill</item>
@@ -12,12 +12,11 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
-    </style>
-    <style name="Theme.Module.Translucent" parent="Theme.Material3.DayNight.NoActionBar">
+    </style>    <style name="Theme.Module.Voice.Translucent" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowAnimationStyle">@null</item>
-    </style>
-</resources>
+    </style></resources>
+

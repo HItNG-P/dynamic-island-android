@@ -81,7 +81,7 @@ class DocActivity : AppCompatActivity() {
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
         camera.addView(preview, FrameLayout.LayoutParams(-1, -1))
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(40), dp(16), 0) }
-        top.addView(round(R.drawable.ic_close, "Close") { close() })
+        top.addView(round(R.drawable.ic_close_scanner, "Close") { close() })
         count = label("", 15f).apply { gravity = Gravity.END }
         top.addView(count, LinearLayout.LayoutParams(0, -2, 1f))
         camera.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))

@@ -68,7 +68,7 @@ class ScannerModule : IslandModuleService() {
 
 fun iconFor(p: Payload) = when (p) {
     is Payload.Url -> R.drawable.ic_link
-    is Payload.Wifi -> R.drawable.ic_wifi
+    is Payload.Wifi -> R.drawable.ic_wifi_scanner
     is Payload.Upi -> R.drawable.ic_rupee
     is Payload.Geo -> R.drawable.ic_location
     is Payload.Product -> R.drawable.ic_barcode

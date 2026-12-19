@@ -38,7 +38,7 @@ object Transcriber {
 
     fun submit(ctx: Context, id: String, audio: ParcelFileDescriptor, l: Listener) {
         val app = ctx.applicationContext
-        if (busy()) { runCatching { audio.close() }; l.error(SpeechContract.E_BUSY, "Speech Pack is transcribing another recording. Try again when it's finished."); return }
+        if (busy()) { runCatching { audio.close() }; cancelled.remove(id); l.error(SpeechContract.E_BUSY, "Speech Pack is transcribing another recording. Try again when it's finished."); return }
         runningId = id
         worker.execute {
             try { run(app, id, audio, l) }
@@ -47,9 +47,15 @@ object Transcriber {
         }
     }
 
-    fun cancel(id: String) { cancelled += id }
+    fun cancel(id: String) {
+        // Keep the id while this request is running, or when nothing is yet (it may be about to arrive);
+        // when another request is running, this one was refused as busy and has nothing to cancel.
+        if (runningId == null || runningId == id) cancelled += id
+    }
 
     private fun run(ctx: Context, id: String, audio: ParcelFileDescriptor, l: Listener) {
+        // Cancelled before the worker got to it (e.g. while the model was still loading, or before connect).
+        if (id in cancelled) { l.error(SpeechContract.E_CANCELLED, "Cancelled"); return }
         val model = Models.active(ctx) ?: run { l.error(SpeechContract.E_NO_MODEL, "No speech model yet. Open Speech Pack to download one."); return }
         unload?.cancel(false)
         val t0 = SystemClock.elapsedRealtime()
@@ -59,6 +65,7 @@ object Transcriber {
             recognizer = Recognizer(Models.file(ctx, model), Models.asset(ctx, "tokens.txt"), threads())
             loaded = model
         }
+        if (id in cancelled) { l.error(SpeechContract.E_CANCELLED, "Cancelled"); return }
         val rec = recognizer!!
         val decoder = try { AudioDecoder(audio.fileDescriptor) } catch (e: Exception) { l.error(SpeechContract.E_BAD_AUDIO, "This audio file can't be read (${e.message})."); return }
         var lines = 0; var audioSec = 0.0

@@ -21,19 +21,47 @@ data class Meeting(
 
 /** Pure helpers (unit-tested). */
 object MeetingLinks {
-    private val LINK = Regex(
-        "https://(meet\\.google\\.com/[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}|[\\w.-]*zoom\\.us/(j|my|w)/[^\\s<>\"]+|teams\\.microsoft\\.com/l/meetup-join/[^\\s<>\"]+|teams\\.live\\.com/meet/[^\\s<>\"]+|[\\w.-]*webex\\.com/[^\\s<>\"]+)",
-        RegexOption.IGNORE_CASE,
-    )
+    private val CANDIDATE = Regex("https://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
+    private val MEET_PATH = Regex("^/[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}/?$", RegexOption.IGNORE_CASE)
+    private val ZOOM_PATH = Regex("^/(?:j|my|w)/[^\\s<>\"]+$", RegexOption.IGNORE_CASE)
+    private val TEAMS_MEETUP_PATH = Regex("^/l/meetup-join/[^\\s<>\"]+$", RegexOption.IGNORE_CASE)
+    private val TEAMS_LIVE_PATH = Regex("^/meet/[^\\s<>\"]+$", RegexOption.IGNORE_CASE)
 
-    fun find(vararg texts: String?): String? = texts.firstNotNullOfOrNull { t -> t?.let { LINK.find(it)?.value?.trimEnd('.', ',', ')', ']', '>') } }
+    /**
+     * First real join link in [texts]. The host is parsed and must be the provider's own domain (or a
+     * subdomain of it), so look-alikes such as evilzoom.us or evil-webex.com are never offered as Join.
+     */
+    fun find(vararg texts: String?): String? = texts.firstNotNullOfOrNull { t ->
+        t?.let { text ->
+            CANDIDATE.findAll(text).firstNotNullOfOrNull { m ->
+                m.value.trimEnd('.', ',', ')', ']', '>').takeIf { isJoinUrl(it) }
+            }
+        }
+    }
 
-    fun provider(url: String): String = when {
-        "meet.google.com" in url -> "Google Meet"
-        "zoom.us" in url -> "Zoom"
-        "teams." in url -> "Microsoft Teams"
-        "webex.com" in url -> "Webex"
-        else -> "Online meeting"
+    fun provider(url: String): String = host(url)?.let { providerForHost(it) } ?: "Online meeting"
+
+    private fun host(url: String): String? = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()
+
+    private fun providerForHost(host: String): String? = when {
+        host == "meet.google.com" -> "Google Meet"
+        host == "zoom.us" || host.endsWith(".zoom.us") -> "Zoom"
+        host == "teams.microsoft.com" || host == "teams.live.com" -> "Microsoft Teams"
+        host == "webex.com" || host.endsWith(".webex.com") -> "Webex"
+        else -> null
+    }
+
+    private fun isJoinUrl(url: String): Boolean {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.rawPath ?: return false
+        return when (providerForHost(host)) {
+            "Google Meet" -> MEET_PATH.matches(path)
+            "Zoom" -> ZOOM_PATH.matches(path)
+            "Microsoft Teams" -> (if (host == "teams.live.com") TEAMS_LIVE_PATH else TEAMS_MEETUP_PATH).matches(path)
+            "Webex" -> path.length > 1
+            else -> false
+        }
     }
 }
 

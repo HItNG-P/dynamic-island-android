@@ -19,7 +19,16 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        NotificationActions.register(this)
     }
+
+    override fun onDestroy() {
+        NotificationActions.unregister(this)
+        super.onDestroy()
+    }
+
+    /** Dismiss one notification (universal Mark as read when the app has no read action). */
+    fun cancelByKey(key: String): Boolean = try { cancelNotification(key); true } catch (_: Exception) { false }
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -95,6 +104,9 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
+        // The notification is gone: a later re-post with the same key (even identical text) is a new
+        // inbox entry, so forget the update-dedupe hash.
+        InboxStore.forgetKey(sbn.key)
         // We removed it ourselves ("move to island"): keep showing it until it expires.
         if (movedKeys.remove(sbn.key)) return
         IslandRepository.remove("n:" + sbn.key)

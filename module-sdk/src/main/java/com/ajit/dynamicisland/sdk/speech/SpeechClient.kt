@@ -31,13 +31,24 @@ class SpeechClient(context: Context) {
     private var bound = false
     private val waiting = mutableListOf<(ISpeechEngine?) -> Unit>()
     private val pending = java.util.concurrent.ConcurrentHashMap<String, (Int, String) -> Unit>()
+    /** Requests cancelled before they reached the engine; the connect callback reports E_CANCELLED. */
+    private val cancelled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     companion object {
         const val CONNECT_TIMEOUT_MS = 15_000L
-        fun isInstalled(ctx: Context) = try { ctx.packageManager.getPackageInfo(SpeechContract.ENGINE_PACKAGE, 0); true } catch (e: Exception) { false }
 
-        /** Installed and signed by a trusted (first-party) certificate. */
+        /** The Speech Pack compiled into the host APK (single-APK integration), or null. */
+        fun builtInEngine(ctx: Context): ComponentName? = try {
+            val c = ComponentName(ctx.packageName, SpeechContract.BUILT_IN_SERVICE)
+            ctx.packageManager.getServiceInfo(c, 0)
+            c
+        } catch (e: Exception) { null }
+
+        fun isInstalled(ctx: Context) = builtInEngine(ctx) != null || try { ctx.packageManager.getPackageInfo(SpeechContract.ENGINE_PACKAGE, 0); true } catch (e: Exception) { false }
+
+        /** Installed and signed by a trusted (first-party) certificate. A built-in engine is same-app. */
         fun isTrusted(ctx: Context): Boolean {
+            if (builtInEngine(ctx) != null) return true
             if (!isInstalled(ctx)) return false
             val pm = ctx.packageManager
             if (IslandContract.TRUSTED_HOST_CERTS.any { hex ->
@@ -47,7 +58,12 @@ class SpeechClient(context: Context) {
         }
 
         fun openApp(ctx: Context): Boolean = try {
-            ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(SpeechContract.ENGINE_PACKAGE)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            if (builtInEngine(ctx) != null) {
+                ctx.startActivity(Intent().setComponent(ComponentName(ctx.packageName, SpeechContract.BUILT_IN_ACTIVITY))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            } else {
+                ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(SpeechContract.ENGINE_PACKAGE)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            }
         } catch (e: Exception) { false }
     }
 
@@ -77,7 +93,11 @@ class SpeechClient(context: Context) {
         if (!isTrusted(ctx)) { onReady(null); return }
         synchronized(waiting) { waiting += onReady }
         if (!bound) {
-            bound = try { ctx.bindService(Intent(SpeechContract.ACTION_ENGINE).setPackage(SpeechContract.ENGINE_PACKAGE), conn, Context.BIND_AUTO_CREATE) } catch (e: Exception) { false }
+            // Prefer the Speech Pack built into this APK; fall back to the standalone module app.
+            val builtIn = builtInEngine(ctx)
+            val engineIntent = if (builtIn != null) Intent(SpeechContract.ACTION_ENGINE).setComponent(builtIn)
+                else Intent(SpeechContract.ACTION_ENGINE).setPackage(SpeechContract.ENGINE_PACKAGE)
+            bound = try { ctx.bindService(engineIntent, conn, Context.BIND_AUTO_CREATE) } catch (e: Exception) { false }
             if (!bound) { flush(null); return }
         }
         main.removeCallbacks(timeout); main.postDelayed(timeout, CONNECT_TIMEOUT_MS)
@@ -93,6 +113,8 @@ class SpeechClient(context: Context) {
     ): String {
         val id = UUID.randomUUID().toString()
         connect { e ->
+            // Cancelled before the engine connected: report E_CANCELLED now and never start the work.
+            if (cancelled.remove(id)) { onError(SpeechContract.E_CANCELLED, "Cancelled"); return@connect }
             if (e == null) { onError(SpeechContract.E_UNAVAILABLE, "Speech Pack isn't installed or didn't respond"); return@connect }
             pending[id] = onError
             val cb = object : ISpeechCallback.Stub() {
@@ -102,20 +124,41 @@ class SpeechClient(context: Context) {
                     val f = progress?.getFloat(SpeechContract.P_FRACTION, 0f) ?: 0f
                     main.post { if (pending.containsKey(id)) onProgress(st, f) }
                 }
-                override fun onDone(requestId: String?) { main.post { if (pending.remove(id) != null) onDone() } }
-                override fun onError(requestId: String?, code: Int, message: String?) { main.post { if (pending.remove(id) != null) onError(code, message ?: "Error $code") } }
+                override fun onDone(requestId: String?) {
+                    main.post {
+                        cancelled.remove(id)
+                        if (pending.remove(id) != null) onDone()
+                    }
+                }
+                override fun onError(requestId: String?, code: Int, message: String?) {
+                    main.post {
+                        cancelled.remove(id)
+                        if (pending.remove(id) != null) onError(code, message ?: "Error $code")
+                    }
+                }
             }
             try {
                 ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     e.transcribe(id, pfd, Bundle().apply { putString(SpeechContract.R_LANGUAGE, language) }, cb)
                 }
-            } catch (ex: Exception) { pending.remove(id); onError(SpeechContract.E_UNAVAILABLE, ex.message ?: "Speech Pack disconnected") }
+            } catch (ex: Exception) { cancelled.remove(id); pending.remove(id); onError(SpeechContract.E_UNAVAILABLE, ex.message ?: "Speech Pack disconnected") }
         }
         return id
     }
 
-    fun cancel(id: String) { pending.remove(id); runCatching { engine?.cancel(id) } }
+    /**
+     * Cancel a running (or still-connecting) request. The caller's onError receives E_CANCELLED
+     * exactly once: immediately here when the engine was already transcribing, or from the connect
+     * callback when the request had not started yet. The engine's own late E_CANCELLED callback is
+     * ignored because [pending] no longer contains the id.
+     */
+    fun cancel(id: String) {
+        cancelled += id
+        val cb = pending.remove(id)
+        runCatching { engine?.cancel(id) }
+        cb?.invoke(SpeechContract.E_CANCELLED, "Cancelled")
+    }
 
     private fun unbind() { if (bound) { runCatching { ctx.unbindService(conn) }; bound = false } }
-    fun close() { main.removeCallbacks(timeout); pending.clear(); engine = null; unbind() }
+    fun close() { main.removeCallbacks(timeout); pending.clear(); cancelled.clear(); engine = null; unbind() }
 }

@@ -42,7 +42,17 @@ class MainActivity : AppCompatActivity() {
     private var speechPackReady = false
     private var androidDownloading = false
 
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { drawAll() }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        // Start the recording the person asked for as soon as the microphone is allowed. The prompt may
+        // only have been about notifications, or notifications may be denied: recording still works.
+        if (RecorderService.state == RecorderService.State.IDLE && startAfterPermission(res, has(Manifest.permission.RECORD_AUDIO))) {
+            RecorderService.start(this)
+        } else if (!has(Manifest.permission.RECORD_AUDIO)) {
+            android.widget.Toast.makeText(this, "Meeting Notes needs the microphone to record", android.widget.Toast.LENGTH_LONG).show()
+        }
+        drawAll()
+        main.postDelayed({ drawAll() }, 300)
+    }
     private val pickAudio = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> uri?.let { RecorderService.import(this, it); main.postDelayed({ drawAll() }, 300) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,9 +143,8 @@ class MainActivity : AppCompatActivity() {
     private fun toggleRecording() {
         when (RecorderService.state) {
             RecorderService.State.IDLE -> {
-                val need = neededPermissions().filterNot(::has)
-                if (Manifest.permission.RECORD_AUDIO in need) { ask.launch(need.toTypedArray()); return }
-                RecorderService.start(this)
+                val need = missingPermissions(neededPermissions(), ::has)
+                if (need.isEmpty()) RecorderService.start(this) else { ask.launch(need.toTypedArray()); return }
             }
             else -> RecorderService.command(this, RecorderService.ACTION_STOP)
         }

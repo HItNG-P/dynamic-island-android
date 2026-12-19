@@ -41,7 +41,10 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
                     val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
                     if (level in 1..20 && !plugged && !lowWarned) {
                         lowWarned = true
-                        show("Low battery", "$level% remaining", "$level%", R.drawable.ic_battery, Colors.RED, 3500)
+                        // Explicit normal Battery Saver action: opens the normal Battery Saver screen (or
+                        // enables it when the platform allows). It never sends an OEM "Ultra saver" action.
+                        show("Low battery", "$level% remaining", "$level%", R.drawable.ic_battery, Colors.RED, 3500,
+                            actions = listOf(IslandAction("Battery Saver", onClick = { BatterySaver.enableNormal(ctx) })))
                     }
                     if (level > 25 || plugged) lowWarned = false
                 }
@@ -59,13 +62,13 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
                     val dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice
                     val name = try { dev?.name } catch (e: SecurityException) { null }
                     lastBtName = name; lastBtAt = System.currentTimeMillis()
-                    val level = btBattery(dev)
-                    showBt(name, level)
+                    // EarbudsMonitor shows the richer earbuds card (name, battery, call state) when enabled.
+                    if (!prefs.earbuds) showBt(name, btBattery(dev))
                 }
                 ACTION_BT_BATTERY -> {
                     // Earbuds often report battery a moment after connecting: update the glimpse if it's recent.
                     val level = i.getIntExtra(EXTRA_BT_BATTERY, -1)
-                    if (level >= 0 && System.currentTimeMillis() - lastBtAt < 15_000) showBt(lastBtName, level)
+                    if (!prefs.earbuds && level >= 0 && System.currentTimeMillis() - lastBtAt < 15_000) showBt(lastBtName, level)
                 }
                 Intent.ACTION_USER_PRESENT -> if (prefs.unlockAnim) {
                     show("Unlocked", "Welcome back", "", R.drawable.ic_lock_open, Colors.GREEN, 1300)
@@ -117,6 +120,7 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
     }
 
     private fun hotspot(on: Boolean) {
+        Hotspot.update(on)
         if (on && prefs.connectivity) {
             IslandRepository.upsert(
                 IslandActivity(
@@ -124,9 +128,12 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
                     title = "Personal hotspot", text = "Sharing your mobile data",
                     icon = ContextCompat.getDrawable(ctx, R.drawable.ic_hotspot), tintIcon = true,
                     accent = Colors.GREEN, compactText = "Hotspot",
-                    actions = listOf(IslandAction("Settings", onClick = {
-                        try { ctx.startActivity(android.content.Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-                    })),
+                    actions = listOf(
+                        IslandAction("Turn off", style = ActionStyle.NEGATIVE, onClick = {
+                            Hotspot.set(ctx, false) { ok -> if (!ok) Hotspot.openSettings(ctx, notify = true) }
+                        }),
+                        IslandAction("Settings", onClick = { Hotspot.openSettings(ctx) }),
+                    ),
                     contentHash = 1,
                 )
             )
@@ -230,7 +237,8 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
         else show("Not charging", "Battery $pct", pct, R.drawable.ic_battery, Colors.GRAY, 2000)
     }
 
-    private fun show(title: String, text: String, compact: String, iconRes: Int, accent: Int, ms: Long = 2800, progress: Float = -1f) {
+    private fun show(title: String, text: String, compact: String, iconRes: Int, accent: Int, ms: Long = 2800, progress: Float = -1f,
+                     actions: List<IslandAction> = emptyList()) {
         if (!prefs.fSystem) return
         val now = System.currentTimeMillis()
         IslandRepository.upsert(
@@ -238,6 +246,7 @@ class SystemEventMonitor(private val ctx: Context, private val prefs: Prefs) {
                 id = "sys", kind = Kind.SYSTEM, packageName = ctx.packageName, title = title, text = text,
                 icon = ContextCompat.getDrawable(ctx, iconRes), tintIcon = true, accent = accent,
                 compactText = compact, progress = progress, expiresAt = now + ms, contentHash = now.toInt(),
+                actions = actions,
             )
         )
     }

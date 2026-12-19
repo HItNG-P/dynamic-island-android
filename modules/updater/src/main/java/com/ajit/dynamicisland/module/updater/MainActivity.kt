@@ -43,16 +43,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.setScreenVisible(true)
         Updater.addListener(listener)
         CheckJob.schedule(this)
         // Opening the screen checks, unless it checked in the last few minutes or is busy installing.
+        // A fresh process starts Idle: restore() only fills "up to date", so with updates still waiting a
+        // check has to run now instead of leaving the screen on "Checking…" until the throttle ends.
         val s = Updater.state
+        val now = System.currentTimeMillis()
+        val checkedRecently = now - UPrefs.lastCheck(this) <= 5 * 60_000L
         if (!Updater.installing && s !is Updater.State.Checking &&
-            (s !is Updater.State.Available || System.currentTimeMillis() - s.checkedAt > 10 * 60_000L) &&
-            System.currentTimeMillis() - UPrefs.lastCheck(this) > 5 * 60_000L) Updater.check(this)
+            (s is Updater.State.Idle || (!checkedRecently && (s !is Updater.State.Available || now - s.checkedAt > 10 * 60_000L)))) Updater.check(this)
     }
 
-    override fun onPause() { Updater.removeListener(listener); super.onPause() }
+    override fun onPause() { Updater.setScreenVisible(false); Updater.removeListener(listener); super.onPause() }
 
     private fun render(s: Updater.State) {
         content.removeAllViews()

@@ -1,6 +1,6 @@
 # Accessibility
 
-Dynamic Island 1.9 follows Apple's Human Interface Guidelines for layout and accessibility, adapted to Android. This page lists what the app does and what is still known to be missing. Please [report problems](https://github.com/ajitpal/dynamic-island-android/issues) with your phone model and the setting you use.
+Dynamic Island 3.0 follows Apple's Human Interface Guidelines for layout and accessibility, adapted to Android. This page lists what the app does and what is still known to be missing. Please [report problems](https://github.com/ajitpal/dynamic-island-android/issues) with your phone model and the setting you use.
 
 ## In the app
 - **TalkBack:** every row, switch, button and tab has a spoken label. Section titles are marked as headings, so you can jump between them. Tab badges are read out ("Island, needs attention", "Island, 3 new").

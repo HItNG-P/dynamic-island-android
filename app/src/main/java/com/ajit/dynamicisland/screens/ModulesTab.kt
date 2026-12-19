@@ -59,7 +59,8 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
             setPadding(hig.dp(12), hig.dp(12), hig.dp(12), hig.dp(12)); isClickable = true
             setOnClickListener { menu(this, m) }
         }
-        s.add(hig.row(m.label, "${if (m.version.isNotEmpty()) "v${m.version} · " else ""}$trustText", hig.iconView(m.icon, 40), trailing = more,
+        s.add(hig.row(m.label, if (m.builtIn) "Built-in · ${if (m.connected) "on" else "connecting…"}"
+                else "${if (m.version.isNotEmpty()) "v${m.version} · " else ""}$trustText", hig.iconView(m.icon, 40), trailing = more,
             onClick = if (m.approved) ({ ModuleRegistry.openModule(a, m) }) else null))
         ModuleUpdates.load(a).firstOrNull { it.pkg == m.pkg }?.let { u ->
             s.add(hig.row("Update available · v${u.version}", "Installed v${m.version}", titleColor = hig.blue, chevron = true, onClick = { openUpdates() }))
@@ -67,8 +68,11 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
         if (m.description.isNotBlank()) s.add(hig.text(m.description, Hig.Style.SUBHEAD, hig.secondary).apply { setPadding(hig.dp(16), hig.dp(10), hig.dp(16), hig.dp(10)) })
 
         when {
+            // Unverified modules stay blocked until "Allow unverified modules" is switched on — don't
+            // offer "Review and turn on" that would only leave the module blocked after approval.
+            m.trust == Trust.UNVERIFIED && !prefs.modulesDevMode ->
+                s.add(hig.row("Blocked: unverified developer", "Turn on \"Allow unverified modules\" below to use it", titleColor = hig.orange))
             !m.approved -> s.add(hig.action(if (m.trust == Trust.UNVERIFIED) "Review and turn on…" else "Turn on") { approve(m) })
-            m.trust == Trust.UNVERIFIED && !prefs.modulesDevMode -> s.add(hig.row("Blocked: unverified developer", "Turn on \"Allow unverified modules\" below to use it", titleColor = hig.orange))
             !m.connected -> s.add(hig.row("Connecting…", "Open the module once if this doesn't change", titleColor = hig.secondary))
             else -> {
                 // The direct links this module provides.
@@ -89,7 +93,7 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
         val ups = ModuleUpdates.load(a)
         if (ups.isEmpty()) return
         val s = hig.section(dynamic, if (ups.size == 1) "1 Update Available" else "${ups.size} Updates Available",
-            footer = "Updates are downloaded, checked and installed by the Updater module. Android asks you to confirm each app.")
+            footer = "Updates are downloaded, checked and installed by the built-in Updater. Android asks you to confirm each app.")
         s.add(hig.row(ups.joinToString(", ") { "${it.name} ${it.version}" }, null, titleColor = hig.label))
         s.add(hig.action(if (ups.size == 1) "Update" else "Update All") { openUpdates() })
     }
@@ -115,7 +119,7 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (m.approved) items += "Open" to { ModuleRegistry.openModule(a, m) }
         if (m.settings != null) items += "Settings" to { ModuleRegistry.openSettings(a, m) }
-        items += "Permissions and storage" to { Setup.openAppInfo(a, m.pkg) }
+        items += "Permissions and storage" to { if (m.builtIn) Setup.openAppInfo(a) else Setup.openAppInfo(a, m.pkg) }
         if (m.launcherToggle) items += (if (m.launcherVisible) "Hide icon from app drawer" else "Show icon in app drawer") to {
             ModuleRegistry.setLauncherVisible(m.pkg, !m.launcherVisible)
         }
@@ -125,7 +129,8 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
             items += (if (shown) "Remove \"${t.label}\" from island tools" else "Add \"${t.label}\" to island tools") to { ModuleRegistry.setToolShown(t.fullId, !shown); refresh() }
         }
         if (m.approved) items += "Turn off" to { ModuleRegistry.setApproved(m.pkg, false) }
-        items += "Uninstall…" to { uninstall(m) }
+        // Built-in modules are part of this APK: there is nothing to uninstall.
+        if (!m.builtIn) items += "Uninstall…" to { uninstall(m) }
         items.forEachIndexed { i, (t, _) -> pm.menu.add(0, i, i, t) }
         pm.setOnMenuItemClickListener { items[it.itemId].second(); true }
         pm.show()
@@ -133,10 +138,14 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
 
     private fun approve(m: ModuleInfo) {
         val perms = if (m.permissions.isEmpty()) "No special permissions." else m.permissions.joinToString("\n") { (n, g) -> (if (g) "• " else "○ ") + n }
+        val builtInText = if (m.builtIn)
+            "This feature is built into the Dynamic Island app (no separate module to install). It can show cards and add shortcuts in your island.\n\nPermissions this feature uses:\n$perms"
+        else
+            (if (m.trust == Trust.UNVERIFIED) "⚠ This module isn't from a verified developer.\n\n" else "") +
+                "It can show cards and add shortcuts in your island. It can't read your notifications or the Inbox.\n\nIts permissions:\n$perms\n\nCertificate ${m.certSha256.take(16)}…"
         MaterialAlertDialogBuilder(a)
             .setTitle("Turn on ${m.label}?")
-            .setMessage((if (m.trust == Trust.UNVERIFIED) "⚠ This module isn't from a verified developer.\n\n" else "") +
-                "It can show cards and add shortcuts in your island. It can't read your notifications or the Inbox.\n\nIts permissions:\n$perms\n\nCertificate ${m.certSha256.take(16)}…")
+            .setMessage(builtInText)
             .setPositiveButton("Turn on") { _, _ -> ModuleRegistry.setApproved(m.pkg, true) }
             .setNegativeButton("Cancel", null).show()
     }
@@ -164,9 +173,9 @@ class ModulesTab(private val a: AppCompatActivity, private val hig: Hig) : Tab {
             if (on && !prefs.modulesDevMode) {
                 MaterialAlertDialogBuilder(a).setTitle("Allow unverified modules?")
                     .setMessage("They still can't read your notifications, but they can show cards in your island. Only continue for modules you trust.")
-                    .setPositiveButton("Allow") { _, _ -> prefs.set(Prefs.MODULES_DEV_MODE, true); ModuleRegistry.rescan(); refresh() }
+                    .setPositiveButton("Allow") { _, _ -> prefs.set(Prefs.MODULES_DEV_MODE, true); ModuleRegistry.start(a); refresh() }
                     .setNegativeButton("Cancel") { _, _ -> refresh() }.show()
-            } else { prefs.set(Prefs.MODULES_DEV_MODE, on); ModuleRegistry.rescan() }
+            } else { prefs.set(Prefs.MODULES_DEV_MODE, on); ModuleRegistry.start(a) }
         })
         s.add(hig.nav("Build a module", R.drawable.ic_code, Hig.Tile.GRAY) {
             Setup.tryStart(a, Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ajitpal/dynamic-island-android/blob/main/docs/MODULES.md")))
