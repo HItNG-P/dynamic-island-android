@@ -46,7 +46,7 @@ object BatterySaver {
 
     /** Is this notification a low-battery notice (so its "Battery saver" action is OEM-owned)? */
     fun isLowBatteryNotification(pkg: String, title: CharSequence?, text: CharSequence?): Boolean {
-        val all = "${title.orEmpty()} ${text.orEmpty()}".trim()
+        val all = "${title?.toString().orEmpty()} ${text?.toString().orEmpty()}".trim()
         if (all.isEmpty()) return false
         if (!isSystemPackage(pkg)) return false
         val lower = all.lowercase()

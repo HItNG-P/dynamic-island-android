@@ -16,6 +16,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -101,7 +102,7 @@ class EarbudsMonitor(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
-    private val audioCallback = object : AudioManager.AudioDeviceCallback() {
+    private val audioCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>?) = refresh()
         override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>?) = refresh()
     }
