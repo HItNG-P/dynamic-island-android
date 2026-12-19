@@ -164,7 +164,7 @@ class EarbudsMonitor(private val ctx: Context, private val prefs: Prefs) {
         // Still connected?
         val still = try {
             val connected = audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.any { it.type in BT_AUDIO_TYPES } == true
-            connected || adapter?.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED
+            connected || adapter?.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothAdapter.STATE_CONNECTED
         } catch (_: Exception) { false }
         if (!still) dropped() else {
             if (isAirPods(name) && airpods == null) startBleScan()
@@ -188,8 +188,8 @@ class EarbudsMonitor(private val ctx: Context, private val prefs: Prefs) {
             }?.takeIf { d ->
                 // Only if it is actually connected (A2DP or HEADSET).
                 try {
-                    adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED ||
-                        adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED
+                    adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothAdapter.STATE_CONNECTED ||
+                        adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothAdapter.STATE_CONNECTED
                 } catch (_: Exception) { false }
             }
         } catch (_: Exception) { null }
