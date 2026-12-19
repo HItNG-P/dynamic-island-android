@@ -31,7 +31,9 @@ android {
 dependencies {
     implementation(project(":module-sdk"))
     // Speech model runtime (MIT): https://github.com/microsoft/onnxruntime
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
+    // Pinned to the same 1.23.2 that Moonshine Voice bundles (both apps are in one APK now, so only
+    // one libonnxruntime.so can be packaged; matching versions keeps Java and native in sync).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     testImplementation("junit:junit:4.13.2")

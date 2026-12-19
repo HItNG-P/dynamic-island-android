@@ -27,7 +27,14 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     // Native libraries are compressed in the APK (smaller download; Android extracts on install).
-    packaging { jniLibs { useLegacyPackaging = true } }
+    // Moonshine Voice (Meeting Notes) and ONNX Runtime (Speech Pack) both ship libonnxruntime.so;
+    // they are pinned to the same version (1.23.2), so picking either copy is safe.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            pickFirsts += listOf("**/libonnxruntime.so")
+        }
+    }
 
     signingConfigs {
         create("release") {
