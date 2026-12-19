@@ -1,5 +1,6 @@
 package com.ajit.dynamicisland.core.earbuds
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -47,6 +48,10 @@ import java.util.UUID
  * All Bluetooth calls are guarded: without BLUETOOTH_CONNECT / BLUETOOTH_SCAN the monitor simply
  * stays quiet (no crash, no fake data).
  */
+// Bluetooth calls are wrapped in try/catch (SecurityException) and the scan checks BLUETOOTH_SCAN
+// explicitly; the GATT path checks BLUETOOTH_CONNECT. MissingPermission is suppressed here because
+// lint cannot see those guards across the reflection/helper methods.
+@SuppressLint("MissingPermission")
 class EarbudsMonitor(private val ctx: Context, private val prefs: Prefs) {
     companion object {
         private const val TAG = "Earbuds"
